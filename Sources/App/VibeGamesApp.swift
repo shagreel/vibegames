@@ -82,6 +82,8 @@ struct RootView: View {
                         VibeBlurtView()
                     case .vibeTen:
                         VibeTenView()
+                    case .vibeDoodle:
+                        VibeDoodleView()
                     }
                 }
                 .navigationDestination(for: UtilityRoute.self) { route in

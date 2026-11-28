@@ -178,6 +178,19 @@ enum VibeTheme {
     /// The ring round a selected digit.
     static let vibeTenBorder = Color(red: 0.25, green: 0.72, blue: 0.98)
 
+    // MARK: Vibe Doodle
+
+    /// A paint-box magenta and indigo, unlike the cool blues of the number
+    /// games and the warm reds of Similar Vibe.
+    static let vibeDoodle = LinearGradient(
+        colors: [Color(red: 0.91, green: 0.25, blue: 0.55),
+                 Color(red: 0.36, green: 0.19, blue: 0.72)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let vibeDoodleBorder = Color(red: 0.91, green: 0.25, blue: 0.55)
+
     // MARK: Similar Vibe
 
     /// Fifth accent. Warm and loud on purpose — this is the game where somebody

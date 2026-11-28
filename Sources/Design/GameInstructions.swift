@@ -191,10 +191,31 @@ struct GameInstructions {
             Bullet(lead: "Winning", text: "First team to \(BlurtRules.target) points wins the game."),
         ])
 
+
+    static let doodle = GameInstructions(
+        game: .doodle,
+        name: "Vibe Doodle",
+        identifier: "doodle.instructions",
+        intro: "Everybody draws the same fifteen words, five seconds each. Then the pictures are dealt out and the room has to remember what they were.",
+        sections: [
+            Section(title: "Drawing",
+                    body: "The room starts together. A word appears at the top and the canvas is live for five seconds; a beep sounds at three, two and one seconds left. The canvas locks for a one-second **STOP** pause, then clears for the next word. Draw with a finger or a Pencil — a shape is enough, there is no time for detail."),
+            Section(title: "Guessing",
+                    body: "When everybody has finished drawing, the host starts the guessing phase. Every player sees fifteen pictures made by other people — one for each word, and never their own. Type the word you think the picture shows. The words are shuffled so the last drawings you made are not the first ones you have to guess."),
+            Section(title: "Scoring",
+                    body: "A correct guess is worth one point to the guesser and one to the person who drew the picture. Everybody makes fifteen guesses, and every drawing is shown to one other player. The ranking appears when the whole room has finished."),
+        ],
+        bullets: [
+            Bullet(lead: "Five seconds", text: "Per word, with a beep for the last three."),
+            Bullet(lead: "One second", text: "The STOP pause between words. Drawing is locked."),
+            Bullet(lead: "Two players", text: "The minimum. There is no solo mode — the game is the room."),
+            Bullet(lead: "Host", text: "Starts the drawing phase, then starts the guessing phase when every drawing is in."),
+        ])
+
     /// Every game that has a prose page, in the order the hub lists them. Vibe
     /// Pairings has one of its own — `TrioInstructionsView`, drawn from real
     /// cards rather than written out — so it is not in this list.
-    static let all: [GameInstructions] = [.five, .words, .sudoku, .ten, .blurt]
+    static let all: [GameInstructions] = [.five, .words, .sudoku, .ten, .blurt, .doodle]
 }
 
 // MARK: - The page

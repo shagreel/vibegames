@@ -5,8 +5,8 @@ Store Connect, and the list below says which is which and in what order.
 
 One decision in here was a judgement rather than a step — **the donation link**
 — and it is settled: the app names the website and links nothing. The other
-thing at the bottom is not a decision but a fact to be ready for: **Similar Vibe**
-cannot be played by a reviewer with one device.
+thing at the bottom is not a decision but a fact to be ready for: **Similar Vibe
+and Vibe Doodle** cannot be played by a reviewer with one device.
 
 ---
 
@@ -21,7 +21,7 @@ cannot be played by a reviewer with one device.
 | **Icon** | Rendered by `Tools/make_icon.swift`; there is a test that it is square, opaque and present |
 | **Widget** | First Player widget extension, with its own privacy manifest; no separate listing metadata |
 | **Screenshots** | `python3 Tools/appstore_shots.py "iPhone 17 Pro" iphone-6.3` and `… "iPad Pro 13-inch (M5)" ipad-13` |
-| **Version** | 1.0.2 (build 5), in `project.yml` |
+| **Version** | 1.1.0 (build 6), in `project.yml` |
 | **Devices** | iPhone **and** iPad (`TARGETED_DEVICE_FAMILY: "1,2"`), which is why an iPad screenshot set is required |
 | **Firebase configuration** | The Release archive is checked for `GoogleService-Info.plist` — without it the app builds, launches, plays solo and has no multiplayer at all |
 | **No in-app purchases** | Nothing to buy, no tip jar and no StoreKit configuration in the app; the product page carries no purchase |
@@ -106,6 +106,14 @@ word and has to get their team to say it without saying it. Get it right and a
 new word passes to somebody on the other team. The other team can see the word,
 and has one enormous red BUZZ button.
 
+VIBE DOODLE — Fifteen words, five seconds each.
+The whole room draws the same words at the same time. When the clock starts
+you have five seconds to get the word down, a beep counts you down, then the
+canvas locks and clears for the next one. When every drawing is in, the host
+starts the guessing: everybody gets fifteen pictures made by other people and
+has to type the word they remember. Get it right and both the guesser and the
+artist score.
+
 VIBE FIVE — Name three things before the buzzer.
 A category, five seconds, and one device passed round the table. Name three
 things that fit. Sounds easy until the clock is running.
@@ -132,7 +140,8 @@ to share them. The games are free: there is nothing to buy.
 
 WORKS ON WHATEVER YOU HAVE
 iPhone, iPad and any browser. The solo games and Vibe Five need no connection at
-all — they are good on a train.
+all — they are good on a train. Vibe Doodle is iPhone and iPad only, because it
+is built around drawing with a finger or a Pencil.
 ```
 
 **Support URL**: `https://vibegames.party/support`
@@ -141,14 +150,13 @@ all — they are good on a train.
 **Copyright**: `© 2026 <your name>` — *put the name you want on the listing here;
 it is the one field in this file I cannot fill in.*
 
-**What's new** (release notes for 1.0.2):
+**What's new** (release notes for 1.1.0):
 
 ```
-Vibe Pairings keeps its table when a round gets busy, so every pairing on the
-table can be taken again. The dice no longer show the previous roll after a
-quick second shake. First Player is now a widget: keep the question and the
-seat on your Home Screen, and draw another without opening the app. Feedback
-now sends reliably even when the connection drops.
+Vibe Doodle is here: draw fifteen words against a five-second clock, then guess
+the room's pictures. Vibe Pairings keeps its table when a round gets busy, the
+dice no longer show the previous roll after a quick second shake, First Player
+is a widget, and feedback sends reliably even when the connection drops.
 ```
 
 **Category**: Games → **Family** primary, Games → **Word** secondary.
@@ -181,7 +189,9 @@ Notes, because the form does not have room for them and a reviewer may ask:
   published as an issue on a public repository, which both the panel and the
   privacy page say in those words.
 - **Other User Content** is the nickname, kept on the device and written into the
-  game room so the other players can see whose turn it is.
+  game room so the other players can see whose turn it is; and the drawings and
+  typed guesses in Vibe Doodle, which are visible only to the players in that
+  private, code-invited room and are deleted with it.
 
 ---
 
@@ -193,12 +203,17 @@ The questionnaire answers, all of which are "no" or "none":
   profanity, alcohol/tobacco/drugs, gambling, horror, medical information: **none**
 - **Unrestricted web access: No.** The app opens pages in Safari, outside the app;
   there is no browser inside it, and nowhere to type an address.
-- **User-generated content: No** in the sense the form means — there is no feed,
-  no publishing and no strangers. A nickname and a score are visible to the few
-  people in the same room, for the length of the game, and the room is deleted
-  within a day.
+- **User-generated content: Yes, in a private room.** Vibe Doodle lets players
+  draw pictures and type guesses that the other players in the same code-invited
+  room can see. There is no public feed, no discovery, no strangers, no profile,
+  and no way to send a picture to anybody outside the room. Rooms are deleted
+  within a day. Answer the App Store Connect question **Yes** and paste the
+  review note above; this may move the age rating from 4+ and the reviewer may
+  ask how private-room content is handled.
 
-That comes out at **4+**.
+With no other content descriptors that would come out at **4+**, but re-run the
+questionnaire with the Vibe Doodle answer above; the private-room drawings may
+change it.
 
 ---
 
@@ -209,15 +224,21 @@ Suggested notes to paste in:
 ```
 No account or sign-in: every game is playable immediately after opening.
 
-Every game except Similar Vibe has a solo mode — Vibe Five, Word Vibe, Number Vibe,
-Vibe Pairings and Vibe Ten — so the app can be reviewed fully on one device. Tap a
-game, then "Solo" or "Play on this device".
+Most games have a solo mode — Vibe Five, Word Vibe, Number Vibe, Vibe Pairings and
+Vibe Ten — so the app can be reviewed fully on one device. Tap a game, then
+"Solo" or "Play on this device".
 
-Similar Vibe is the exception: it is two teams of two, each player on their own
-device, so it cannot be exercised with one phone. The lobby says so rather than
-starting a round that cannot be played. It is there for the same reason the other
-five are: it is a game my family plays, and the five solo games demonstrate the
-app's functionality in full.
+Similar Vibe and Vibe Doodle are the exceptions: Similar Vibe is two teams of
+two, and Vibe Doodle needs two people to draw and then guess each other's
+pictures. Each player uses their own device, so neither can be exercised with
+one phone. Both lobbies say so rather than starting a round that cannot be
+played. They are there for the same reason the other games are: they are games
+my family plays, and the solo games demonstrate the app's functionality in full.
+
+Vibe Doodle pictures and guesses are visible only to the players in that private,
+code-invited room. There is no public feed, no discovery, no strangers, no
+profile, and no way to send a picture outside the room; rooms are deleted within
+a day.
 
 The two links at the bottom of the heart panel (top right of every screen) are
 the privacy policy and the support page. There is no other link out of the app.
@@ -230,14 +251,13 @@ not work — it comes straight to me.
 
 ## One thing to know
 
-### Similar Vibe cannot be reviewed on one device
+### Two games cannot be reviewed on one device
 
-Not a rejection by itself — five of six games are fully playable solo — but a
-reviewer may ask how the sixth works. Options: leave the review notes as above
-and answer if asked; record a short video of a round and put the link in the
-notes; or leave it and see. A solo practice mode would remove the question
-entirely, and is a real feature rather than a submission chore — worth doing
-*after* this ships, not before.
+Not a rejection by itself — five games are fully playable solo — but a reviewer
+may ask how Similar Vibe and Vibe Doodle work. Options: leave the review notes
+as above and answer if asked; record a short video of a round and put the link in
+the notes; or leave it and see. Vibe Doodle was designed as a room game, and
+adding a solo mode would be a different game rather than a submission chore.
 
 ---
 

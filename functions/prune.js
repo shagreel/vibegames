@@ -34,14 +34,15 @@ const FEEDBACK_MAX_AGE_HOURS = 24 * 30;
 /**
  * The game trees, and where each keeps the time it was made.
  *
- * Vibe Words and Vibe Sudoku write `createdAt` on the room; Vibe Trio and Vibe
- * Blurt keep it in `meta`. All four are milliseconds.
+ * Vibe Words and Vibe Sudoku write `createdAt` on the room; Vibe Trio, Vibe
+ * Blurt and Vibe Doodle keep it in `meta`. All of them are milliseconds.
  */
 const TREES = {
   games: "createdAt",
   sudoku: "createdAt",
   trio: "meta/createdAt",
   blurt: "meta/createdAt",
+  doodle: "meta/createdAt",
 };
 
 /**

@@ -8,6 +8,7 @@ enum GameRoute: Hashable {
     case vibeTrio
     case vibeBlurt
     case vibeTen
+    case vibeDoodle
 }
 
 /// A tile on the hub home screen.
@@ -70,6 +71,14 @@ struct GameEntry: Identifiable {
             tagline: "Describe it. Don't say it. Two teams, one word.",
             symbol: "bubble.left.and.exclamationmark.bubble.right.fill",
             gradient: VibeTheme.vibeBlurt
+        ),
+        GameEntry(
+            id: "vibe-doodle",
+            route: .vibeDoodle,
+            title: "Vibe Doodle",
+            tagline: "Fifteen words. Five seconds each. Then guess the drawings.",
+            symbol: "pencil.tip.crop.circle",
+            gradient: VibeTheme.vibeDoodle
         )
     ]
 }

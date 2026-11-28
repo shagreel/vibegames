@@ -102,5 +102,6 @@ test("every tree has a field named after where the timestamp really lives", () =
     sudoku: "createdAt",
     trio: "meta/createdAt",
     blurt: "meta/createdAt",
+    doodle: "meta/createdAt",
   });
 });

@@ -1,0 +1,733 @@
+import Combine
+import FirebaseDatabase
+import Foundation
+import UIKit
+
+/// A picture in front of a guesser.
+struct DoodleCurrentGuess: Equatable {
+    let wordIndex: Int
+    let artist: String
+}
+
+/// What happened when a guess was sent.
+struct DoodleGuessResult: Equatable {
+    let correct: Bool
+    let word: String
+    let artistName: String
+    let guesserPoint: Int
+    let artistPoint: Int
+}
+
+/// Drives one room of Vibe Doodle.
+///
+/// The drawing phase is measured against the database's clock, so every phone
+/// changes word at the same moment. The guessing phase is independent: each
+/// player works through their own fifteen pictures and the ranking appears when
+/// all of them are done.
+@MainActor
+final class VibeDoodleModel: ObservableObject {
+
+    enum Session: Equatable {
+        case lobby
+        case shared(gameID: String, isHost: Bool)
+    }
+
+    // MARK: Published
+
+    @Published private(set) var session: Session = .lobby
+    @Published private(set) var playerName: String = PlayerIdentity.name ?? ""
+    @Published private(set) var hasName: Bool = PlayerIdentity.name?.isEmpty == false
+
+    @Published private(set) var snapshot = DoodleSnapshot()
+    @Published private(set) var words: [String] = []
+    @Published private(set) var plan: DoodlePlan?
+
+    /// The word on screen during the drawing phase. It is kept through the
+    /// one-second pause, while the canvas is locked and the STOP cue is up.
+    @Published private(set) var activeWordIndex: Int?
+    @Published private(set) var isDrawingWindow = false
+    @Published private(set) var remaining: TimeInterval = 0
+    @Published private(set) var breakRemaining = 0
+    @Published private(set) var savedCount = 0
+    @Published private(set) var isFinishingDrawing = false
+    @Published private(set) var drawingPhaseComplete = false
+
+    @Published private(set) var currentGuess: DoodleCurrentGuess?
+    @Published private(set) var currentImage: UIImage?
+    @Published private(set) var isLoadingDrawing = false
+    @Published var guessText = ""
+    @Published private(set) var guessResult: DoodleGuessResult?
+    @Published private(set) var isSubmittingGuess = false
+    @Published private(set) var results: [DoodleStanding] = []
+    @Published private(set) var resultsReady = false
+
+    @Published var errorMessage: String?
+
+    /// The canvas is owned here because the clock, not the view, decides when a
+    /// word ends and has to read it.
+    let canvas = DoodleCanvasController()
+
+    // MARK: Private
+
+    private let service = DoodleService.shared
+    private var observation: DoodleObservation?
+    private var offsetHandle: DatabaseHandle?
+    private var serverOffset: TimeInterval = 0
+
+    private var currentSeed: UInt32?
+    private var drawingTask: Task<Void, Never>?
+    private var drawingStartedAt: Date?
+    private var uploadTasks: [Int: Task<Void, Never>] = [:]
+    private var finishedWords: Set<Int> = []
+    private var savedWords: Set<Int> = []
+    private var capturedDrawings: [Int: DoodleDrawing] = [:]
+    private var lastBeepSecond = 4
+    private var isMarkingDrawingDone = false
+    private var drawingFinished = false
+    private var finishTask: Task<Void, Never>?
+    private var didMarkGuessingDone = false
+    private var localCompleted: Set<Int> = []
+    private var loadToken = UUID()
+    private var didLogStart = false
+    private var didLogFinish = false
+
+    // MARK: Derived
+
+    var isShared: Bool {
+        if case .shared = session { return true }
+        return false
+    }
+
+    var sharedGameID: String? {
+        if case .shared(let id, _) = session { return id }
+        return nil
+    }
+
+    var phase: DoodlePhase { snapshot.phase }
+
+    var myShortID: String? {
+        guard let gameID = sharedGameID else { return nil }
+        return DoodleService.shortID(playerID: PlayerIdentity.id, gameID: gameID)
+    }
+
+    var isHost: Bool {
+        if let host = snapshot.host, let me = myShortID { return host == me }
+        if case .shared(_, let isHost) = session { return isHost }
+        return false
+    }
+
+    var players: [DoodlePlayer] {
+        snapshot.players.values.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    var playerCount: Int { snapshot.playerCount }
+
+    var currentWord: String? {
+        guard let index = activeWordIndex, words.indices.contains(index) else { return nil }
+        return words[index]
+    }
+
+    var wordNumber: Int { (activeWordIndex ?? 0) + 1 }
+
+    var formattedRemaining: String {
+        String(format: "%.1f", max(0, remaining))
+    }
+
+    var backendUnavailableMessage: String? {
+        guard !service.isAvailable else { return nil }
+        return FirebaseBootstrapper.unavailableReason?.explanation
+            ?? "Playing with friends needs a game service."
+    }
+
+    var allPresentDrawingsDone: Bool {
+        guard !players.isEmpty else { return false }
+        return players.allSatisfy { snapshot.drawingDone.contains($0.id) }
+    }
+
+    var waitingForDrawingNames: [String] {
+        players.filter { !snapshot.drawingDone.contains($0.id) }.map(\.name)
+    }
+
+    var canStartDrawing: Bool {
+        isHost && phase == .lobby && playerCount >= 2
+    }
+
+    var canStartGuessing: Bool {
+        isHost && phase == .drawing && playerCount >= 2 && allPresentDrawingsDone
+    }
+
+    var isMyDrawingDone: Bool {
+        guard let me = myShortID else { return false }
+        return snapshot.drawingDone.contains(me)
+    }
+
+    var isAllGuessingDone: Bool {
+        guard let plan, !plan.players.isEmpty else { return false }
+        return plan.players.allSatisfy { snapshot.guessingDone.contains($0) }
+    }
+
+    var isMyGuessingDone: Bool {
+        guard let me = myShortID else { return false }
+        return snapshot.guessingDone.contains(me)
+    }
+
+    var hasFinishedGuessing: Bool {
+        guard let plan, let me = myShortID, let order = plan.orders[me] else { return false }
+        let completed = completedWords
+        return isMyGuessingDone || order.allSatisfy { completed.contains($0) }
+    }
+
+    var isGuessingPlayer: Bool {
+        guard let plan, let me = myShortID else { return false }
+        return plan.players.contains(me)
+    }
+
+    var guessProgress: Int {
+        guard let plan, let me = myShortID else { return 0 }
+        let completed = completedWords
+        return (plan.orders[me] ?? []).filter { completed.contains($0) }.count
+    }
+
+    var myStanding: DoodleStanding? {
+        guard let me = myShortID else { return nil }
+        return results.first { $0.playerID == me }
+    }
+
+    var shareText: String {
+        GameInvite.text(game: .doodle, code: sharedGameID ?? "")
+    }
+
+    // MARK: - Name
+
+    func submitName(_ name: String) {
+        guard let cleaned = PlayerIdentity.clean(name) else { return }
+        playerName = cleaned
+        PlayerIdentity.name = cleaned
+        hasName = true
+    }
+
+    // MARK: - Room
+
+    func createSharedGame() async {
+        guard service.isAvailable, hasName else { return }
+
+        let gameID = GameCode.make()
+        let seed = SudokuGenerator.randomSeed()
+
+        do {
+            try await service.createGame(gameID: gameID,
+                                         seed: seed,
+                                         creatorName: playerName,
+                                         playerID: PlayerIdentity.id)
+            session = .shared(gameID: gameID, isHost: true)
+            prepareSession()
+            currentSeed = seed
+            words = DoodleWords.draw(seed: seed)
+            beginObserving(gameID: gameID)
+        } catch {
+            FirebaseBootstrapper.record(error, during: "Could not create a Vibe Doodle game")
+            errorMessage = "Could not create the game: \(error.localizedDescription)"
+        }
+    }
+
+    func joinSharedGame(code: String) async {
+        guard service.isAvailable, hasName else { return }
+
+        let gameID = GameCode.normalise(code)
+        guard !gameID.isEmpty else { return }
+
+        do {
+            try await service.joinGame(gameID: gameID,
+                                       playerID: PlayerIdentity.id,
+                                       name: playerName)
+            session = .shared(gameID: gameID, isHost: false)
+            prepareSession()
+            beginObserving(gameID: gameID)
+        } catch {
+            FirebaseBootstrapper.record(error, during: "Could not join a Vibe Doodle game")
+            errorMessage = "Could not join that game: \(error.localizedDescription)"
+        }
+    }
+
+    func startDrawing() async {
+        guard canStartDrawing, let gameID = sharedGameID else { return }
+        do {
+            try await service.startDrawing(gameID: gameID)
+        } catch {
+            FirebaseBootstrapper.record(error, during: "Could not start Vibe Doodle drawing")
+            errorMessage = "Could not start the game: \(error.localizedDescription)"
+        }
+    }
+
+    func startGuessing() async {
+        guard canStartGuessing, let gameID = sharedGameID else { return }
+        let guessers = players.map(\.id).filter { snapshot.drawingDone.contains($0) }.sorted()
+        guard guessers.count >= 2 else { return }
+
+        do {
+            try await service.startGuessing(gameID: gameID, guessers: guessers)
+        } catch {
+            FirebaseBootstrapper.record(error, during: "Could not start Vibe Doodle guessing")
+            errorMessage = "Could not start guessing: \(error.localizedDescription)"
+        }
+    }
+
+    func leaveGame() {
+        dropPresence()
+        tearDownRoom()
+        session = .lobby
+        snapshot = DoodleSnapshot()
+        words = []
+        plan = nil
+        currentSeed = nil
+        errorMessage = nil
+        canvas.clear()
+        canvas.isEnabled = false
+    }
+
+    /// Called when the screen goes away. Presence comes off the roster, so a
+    /// back tap does not leave a ghost waiting for drawings.
+    func endSession() {
+        dropPresence()
+        tearDownRoom()
+    }
+
+    private func dropPresence() {
+        guard let gameID = sharedGameID else { return }
+        service.removePresence(gameID: gameID, playerID: PlayerIdentity.id)
+    }
+
+    private func tearDownRoom() {
+        drawingTask?.cancel(); drawingTask = nil
+        finishTask?.cancel(); finishTask = nil
+        for task in uploadTasks.values { task.cancel() }
+        uploadTasks = [:]
+        service.stopObserving(observation)
+        observation = nil
+        service.removeServerOffset(offsetHandle)
+        offsetHandle = nil
+        SoundEngine.shared.deactivate()
+        canvas.isEnabled = false
+        canvas.clear()
+    }
+
+    private func prepareSession() {
+        snapshot = DoodleSnapshot()
+        plan = nil
+        results = []
+        resultsReady = false
+        errorMessage = nil
+        didLogStart = false
+        didLogFinish = false
+        didMarkGuessingDone = false
+        localCompleted = []
+        savedCount = 0
+        currentGuess = nil
+        currentImage = nil
+        guessResult = nil
+        guessText = ""
+        resetDrawing()
+    }
+
+    private func beginObserving(gameID: String) {
+        service.stopObserving(observation)
+        observation = service.observe(gameID: gameID,
+                                      playerID: PlayerIdentity.id,
+                                      name: playerName) { [weak self] snapshot in
+            self?.apply(snapshot)
+        }
+        offsetHandle = service.observeServerOffset { [weak self] offset in
+            self?.serverOffset = offset
+        }
+    }
+
+    // MARK: - Applying the room
+
+    private func apply(_ newSnapshot: DoodleSnapshot) {
+        let previous = snapshot
+        snapshot = newSnapshot
+
+        if let seed = newSnapshot.seed, seed != currentSeed {
+            currentSeed = seed
+            words = DoodleWords.draw(seed: seed)
+        }
+
+        switch newSnapshot.phase {
+        case .lobby:
+            stopDrawingClock()
+            plan = nil
+            results = []
+            resultsReady = false
+
+        case .drawing:
+            plan = nil
+            results = []
+            resultsReady = false
+
+            if newSnapshot.drawStartedAt != drawingStartedAt {
+                resetDrawing()
+                drawingStartedAt = newSnapshot.drawStartedAt
+            }
+            if newSnapshot.drawStartedAt != nil {
+                startDrawingClock()
+            }
+
+            if previous.phase != .drawing, !didLogStart {
+                didLogStart = true
+                AppAnalytics.gameStart(.doodle, mode: .shared)
+                SoundEngine.shared.warmUp()
+                Haptics.shared.prepare()
+            }
+
+        case .guessing:
+            stopDrawingClock()
+            if previous.phase != .guessing {
+                SoundEngine.shared.deactivate()
+                canvas.isEnabled = false
+            }
+            if plan == nil, let seed = newSnapshot.seed {
+                let roundPlayers = newSnapshot.guessers.isEmpty
+                    ? newSnapshot.players.keys.sorted()
+                    : newSnapshot.guessers
+                plan = DoodlePlan.make(seed: seed, players: roundPlayers, words: words)
+            }
+            updateResultsIfDone()
+            syncGuess()
+        }
+    }
+
+    // MARK: - Drawing phase
+
+    private func startDrawingClock() {
+        guard drawingTask == nil, phase == .drawing, !drawingFinished else { return }
+        drawingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.tickDrawing()
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    private func stopDrawingClock() {
+        drawingTask?.cancel()
+        drawingTask = nil
+        isDrawingWindow = false
+        canvas.isEnabled = false
+    }
+
+    private func resetDrawing() {
+        stopDrawingClock()
+        for task in uploadTasks.values { task.cancel() }
+        uploadTasks = [:]
+        activeWordIndex = nil
+        drawingStartedAt = nil
+        remaining = 0
+        breakRemaining = 0
+        savedCount = 0
+        finishedWords = []
+        savedWords = []
+        capturedDrawings = [:]
+        isFinishingDrawing = false
+        drawingPhaseComplete = false
+        isMarkingDrawingDone = false
+        drawingFinished = false
+        finishTask?.cancel()
+        finishTask = nil
+        lastBeepSecond = 4
+        canvas.clear()
+    }
+
+    private func tickDrawing() {
+        guard let start = snapshot.drawStartedAt, phase == .drawing else { return }
+        let elapsed = Date().addingTimeInterval(serverOffset).timeIntervalSince(start)
+
+        switch DoodleRules.moment(at: elapsed) {
+        case .before:
+            break
+
+        case .drawing(let word, let remaining):
+            if activeWordIndex != word {
+                beginWord(word)
+            }
+            isDrawingWindow = true
+            breakRemaining = 0
+            self.remaining = remaining
+            beepIfNeeded(remaining: remaining)
+
+        case .pause(let word, let nextIn):
+            if isDrawingWindow || (activeWordIndex == word && !finishedWords.contains(word)) {
+                endWord(word)
+            }
+            isDrawingWindow = false
+            remaining = 0
+            breakRemaining = max(1, Int(ceil(nextIn)))
+
+        case .finished:
+            if let word = activeWordIndex, !finishedWords.contains(word) {
+                endWord(word)
+            }
+            isDrawingWindow = false
+            finishDrawingPhase()
+            stopDrawingClock()
+        }
+    }
+
+    private func beginWord(_ word: Int) {
+        activeWordIndex = word
+        isDrawingWindow = true
+        breakRemaining = 0
+        lastBeepSecond = 4
+        canvas.clear()
+        canvas.isEnabled = true
+        Haptics.shared.tap()
+    }
+
+    private func endWord(_ word: Int) {
+        isDrawingWindow = false
+        canvas.isEnabled = false
+        guard !finishedWords.contains(word) else { return }
+        finishedWords.insert(word)
+        let drawing = canvas.capture()
+        capturedDrawings[word] = drawing
+        upload(word: word, drawing: drawing)
+    }
+
+    private func beepIfNeeded(remaining: TimeInterval) {
+        let second = Int(ceil(remaining))
+        guard second >= 1, second <= 3, second != lastBeepSecond else { return }
+        lastBeepSecond = second
+        SoundEngine.shared.play(.tick, volume: 0.75)
+        Haptics.shared.tap()
+    }
+
+    private func upload(word: Int, drawing: DoodleDrawing) {
+        guard let gameID = sharedGameID else { return }
+        let playerID = PlayerIdentity.id
+        let service = service
+
+        uploadTasks[word]?.cancel()
+        uploadTasks[word] = Task { [weak self] in
+            for attempt in 0..<8 {
+                if Task.isCancelled { return }
+                do {
+                    try await service.uploadDrawing(gameID: gameID,
+                                                    playerID: playerID,
+                                                    wordIndex: word,
+                                                    drawing: drawing)
+                    guard !Task.isCancelled else { return }
+                    self?.savedWords.insert(word)
+                    self?.savedCount = self?.savedWords.count ?? 0
+                    return
+                } catch {
+                    if attempt == 7 {
+                        self?.errorMessage = "A drawing could not be saved. Check the connection and try again."
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 750_000_000)
+                }
+            }
+        }
+    }
+
+    private func finishDrawingPhase() {
+        guard !drawingFinished, !isFinishingDrawing else { return }
+        drawingFinished = true
+        drawingPhaseComplete = true
+        isFinishingDrawing = true
+        finishTask?.cancel()
+        finishTask = Task { [weak self] in
+            guard let self, let gameID = self.sharedGameID else {
+                self?.isFinishingDrawing = false
+                return
+            }
+            for task in self.uploadTasks.values {
+                await task.value
+            }
+
+            // The clock can finish while the last upload is still going; give
+            // anything that failed another chance before telling the room this
+            // player is done.
+            for word in 0..<DoodleRules.wordCount where !self.savedWords.contains(word) {
+                guard let drawing = self.capturedDrawings[word] else { continue }
+                self.upload(word: word, drawing: drawing)
+                if let task = self.uploadTasks[word] { await task.value }
+            }
+            for word in 0..<DoodleRules.wordCount where !self.savedWords.contains(word) {
+                guard let drawing = self.capturedDrawings[word] else { continue }
+                do {
+                    try await self.service.uploadDrawing(gameID: gameID,
+                                                         playerID: PlayerIdentity.id,
+                                                         wordIndex: word,
+                                                         drawing: drawing)
+                    self.savedWords.insert(word)
+                } catch {
+                    self.errorMessage = "Some drawings could not be saved. Check the connection and try again."
+                }
+            }
+            self.savedCount = self.savedWords.count
+
+            if self.savedWords.count < DoodleRules.wordCount {
+                self.errorMessage = "Some drawings were missed. Keep the app open while the words are drawn."
+            }
+
+            guard self.savedWords.count == DoodleRules.wordCount,
+                  !self.isMarkingDrawingDone else {
+                self.isFinishingDrawing = false
+                return
+            }
+
+            self.isMarkingDrawingDone = true
+            do {
+                try await self.service.markDrawingDone(gameID: gameID, playerID: PlayerIdentity.id)
+            } catch {
+                self.isMarkingDrawingDone = false
+                self.errorMessage = "Could not mark your drawings complete: \(error.localizedDescription)"
+            }
+            self.isFinishingDrawing = false
+        }
+    }
+
+    // MARK: - Guessing phase
+
+    private var completedWords: Set<Int> {
+        guard let me = myShortID else { return localCompleted }
+        return localCompleted.union(Set(snapshot.guesses[me]?.keys ?? [:].keys))
+    }
+
+    private func syncGuess() {
+        guard phase == .guessing, let plan, let me = myShortID, let order = plan.orders[me] else {
+            return
+        }
+        guard guessResult == nil, !isMyGuessingDone else { return }
+
+        let completed = completedWords
+        guard let word = order.first(where: { !completed.contains($0) }) else {
+            markGuessingDone()
+            return
+        }
+
+        if currentGuess?.wordIndex == word { return }
+        guard let artist = plan.artists[word]?[me] else { return }
+
+        currentGuess = DoodleCurrentGuess(wordIndex: word, artist: artist)
+        currentImage = nil
+        isLoadingDrawing = true
+        guessText = ""
+        loadDrawing(word: word, artist: artist)
+    }
+
+    private func loadDrawing(word: Int, artist: String) {
+        guard let gameID = sharedGameID else { return }
+        let token = UUID()
+        loadToken = token
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let drawing = try await self.service.fetchDrawing(gameID: gameID,
+                                                                  artist: artist,
+                                                                  wordIndex: word)
+                guard token == self.loadToken else { return }
+                self.currentImage = DoodleImage.render(drawing)
+                if self.currentImage == nil {
+                    self.errorMessage = "That drawing could not be displayed."
+                }
+                self.isLoadingDrawing = false
+            } catch {
+                guard token == self.loadToken else { return }
+                self.isLoadingDrawing = false
+                self.errorMessage = "That drawing could not be loaded: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func retryDrawing() {
+        guard let current = currentGuess else { return }
+        isLoadingDrawing = true
+        currentImage = nil
+        errorMessage = nil
+        loadDrawing(word: current.wordIndex, artist: current.artist)
+    }
+
+    func submitGuess() {
+        guard let current = currentGuess,
+              !isSubmittingGuess, guessResult == nil else { return }
+        let text = guessText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let gameID = sharedGameID else { return }
+
+        let word = words[current.wordIndex]
+        let correct = DoodleWords.matches(text, word)
+        let artistName = snapshot.name(of: current.artist) ?? current.artist
+
+        isSubmittingGuess = true
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.service.submitGuess(gameID: gameID,
+                                                   playerID: PlayerIdentity.id,
+                                                   wordIndex: current.wordIndex,
+                                                   text: text,
+                                                   artist: current.artist)
+                self.localCompleted.insert(current.wordIndex)
+                self.guessResult = DoodleGuessResult(
+                    correct: correct,
+                    word: word,
+                    artistName: artistName,
+                    guesserPoint: correct ? 1 : 0,
+                    artistPoint: correct ? 1 : 0
+                )
+                self.guessText = text
+            } catch {
+                self.errorMessage = "Your guess could not be sent: \(error.localizedDescription)"
+            }
+            self.isSubmittingGuess = false
+        }
+    }
+
+    func nextGuess() {
+        guard guessResult != nil else { return }
+        guessResult = nil
+        guessText = ""
+        currentGuess = nil
+        currentImage = nil
+        syncGuess()
+    }
+
+    private func markGuessingDone() {
+        guard !didMarkGuessingDone, !isMyGuessingDone, let gameID = sharedGameID else { return }
+        didMarkGuessingDone = true
+        Task { [weak self] in
+            do {
+                try await self?.service.markGuessingDone(gameID: gameID, playerID: PlayerIdentity.id)
+            } catch {
+                self?.didMarkGuessingDone = false
+                self?.errorMessage = "Could not finish guessing: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func updateResultsIfDone() {
+        guard let plan, isAllGuessingDone else {
+            results = []
+            resultsReady = false
+            return
+        }
+
+        results = DoodleScoring.standings(plan: plan,
+                                          guesses: snapshot.guesses,
+                                          names: snapshot.players.mapValues(\.name),
+                                          me: myShortID)
+        guard !resultsReady else { return }
+        resultsReady = true
+        guard !didLogFinish else { return }
+        didLogFinish = true
+        AppAnalytics.gameFinish(.doodle,
+                                mode: .shared,
+                                outcome: .completed,
+                                score: myStanding?.total ?? 0,
+                                seconds: Int(DoodleRules.totalSeconds))
+    }
+}

@@ -24,6 +24,7 @@ enum GameInvite {
         case .trio: return "trio"
         case .blurt: return "blurt"
         case .ten: return "ten"
+        case .doodle: return "doodle"
         }
     }
 
@@ -34,7 +35,13 @@ enum GameInvite {
 
     /// The whole invitation: the link, and the code for anybody using the app.
     static func text(game: AppAnalytics.Game, code: String) -> String {
-        "Join my \(game.title) game — \(link(game: game, code: code)) — "
+        // Vibe Doodle is iOS-only, so there is no browser route to send.
+        // Pretending there is would be an invitation to a 404.
+        guard game.isWebPlayable else {
+            return "Join my \(game.title) game — open Vibe Games on your phone "
+                + "and enter code \(GameCode.display(code))."
+        }
+        return "Join my \(game.title) game — \(link(game: game, code: code)) — "
             + "or open the app and enter code \(GameCode.display(code))."
     }
 }

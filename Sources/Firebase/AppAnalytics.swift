@@ -31,9 +31,14 @@ enum AppAnalytics {
         case trio = "vibe-trio"
         case blurt = "vibe-blurt"
         case ten = "vibe-ten"
+        case doodle = "vibe-doodle"
 
         /// What the game is called on screen. Here rather than at each call
         /// site so the heart button and the note it sends cannot disagree.
+        var isWebPlayable: Bool {
+            self != .doodle
+        }
+
         var title: String {
             switch self {
             case .five: return "Vibe Five"
@@ -42,6 +47,7 @@ enum AppAnalytics {
             case .trio: return "Vibe Pairings"
             case .blurt: return "Similar Vibe"
             case .ten: return "Vibe Ten"
+            case .doodle: return "Vibe Doodle"
             }
         }
     }

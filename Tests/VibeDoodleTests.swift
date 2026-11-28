@@ -1,0 +1,243 @@
+import PencilKit
+import XCTest
+@testable import VibeGames
+
+/// The words, the clock and the matching rules.
+final class DoodleWordsTests: XCTestCase {
+
+    func testTheBankIsLargeEnoughAndHasNoRepeats() {
+        XCTAssertGreaterThanOrEqual(DoodleWords.all.count, 100)
+        XCTAssertEqual(Set(DoodleWords.all).count, DoodleWords.all.count)
+        XCTAssertTrue(DoodleWords.all.allSatisfy { !$0.isEmpty && $0 == $0.lowercased() })
+        XCTAssertTrue(DoodleWords.all.allSatisfy { $0.count <= 20 })
+    }
+
+    func testARoundDrawsTheSameFifteenWordsFromTheSameSeed() {
+        let first = DoodleWords.draw(seed: 42)
+        let second = DoodleWords.draw(seed: 42)
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(first.count, DoodleRules.wordCount)
+        XCTAssertEqual(Set(first).count, DoodleRules.wordCount)
+        XCTAssertTrue(first.allSatisfy(DoodleWords.all.contains))
+    }
+
+    func testDifferentSeedsDealDifferentWords() {
+        XCTAssertNotEqual(DoodleWords.draw(seed: 1), DoodleWords.draw(seed: 2))
+    }
+
+    func testGuessesIgnoreCaseSpacingAndPunctuation() {
+        XCTAssertTrue(DoodleWords.matches("Ice Cream", "ice cream"))
+        XCTAssertTrue(DoodleWords.matches("ice-cream!", "ice cream"))
+        XCTAssertTrue(DoodleWords.matches("ICECREAM", "ice cream"))
+        XCTAssertFalse(DoodleWords.matches("ice", "ice cream"))
+        XCTAssertFalse(DoodleWords.matches("", "dog"))
+    }
+}
+
+final class DoodleTimelineTests: XCTestCase {
+
+    func testTheClockHasFiveSecondsLiveAndOneSecondLocked() {
+        XCTAssertEqual(DoodleRules.totalSeconds, 90)
+        XCTAssertEqual(DoodleTimelineTests.moment(-1), .before)
+        XCTAssertEqual(DoodleRules.moment(at: 0), .drawing(word: 0, remaining: 5))
+        XCTAssertEqual(DoodleRules.moment(at: 4.5), .drawing(word: 0, remaining: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 5), .pause(word: 0, nextIn: 1))
+        XCTAssertEqual(DoodleRules.moment(at: 5.5), .pause(word: 0, nextIn: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 6), .drawing(word: 1, remaining: 5))
+        XCTAssertEqual(DoodleRules.moment(at: 89.5), .pause(word: 14, nextIn: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 90), .finished)
+        XCTAssertEqual(DoodleRules.moment(at: 900), .finished)
+    }
+
+    /// A tiny helper so the one `.before` case reads like the rest.
+    private static func moment(_ elapsed: TimeInterval) -> DoodleMoment {
+        DoodleRules.moment(at: elapsed)
+    }
+}
+
+/// The dealing is the part with rules that are easy to get subtly wrong: every
+/// drawing must be used once, nobody may see their own, and the freshest words
+/// must not arrive first.
+final class DoodlePlanTests: XCTestCase {
+
+    private let players = ["aaaa1111", "bbbb2222", "cccc3333", "dddd4444"]
+
+    private func plan(playerCount: Int = 4, seed: UInt32 = 99) -> DoodlePlan {
+        let names = Array(players.prefix(playerCount))
+        return DoodlePlan.make(seed: seed,
+                               players: names,
+                               words: DoodleWords.draw(seed: seed))!
+    }
+
+    func testEveryPlayerGetsEveryWordOnce() {
+        let plan = plan()
+        XCTAssertEqual(plan.order.count, DoodleRules.wordCount)
+        XCTAssertEqual(Set(plan.order).count, DoodleRules.wordCount)
+        for player in plan.players {
+            XCTAssertEqual(plan.orders[player], plan.order)
+        }
+    }
+
+    func testTheRoomFollowsOneSharedWordOrder() {
+        let plan = plan()
+        let first = plan.orders[plan.players[0]]!
+        for player in plan.players {
+            XCTAssertEqual(plan.orders[player], first,
+                           "the example is everyone seeing word 3, then word 7")
+        }
+    }
+
+    func testNobodySeesTheirOwnDrawing() {
+        let plan = plan()
+        for word in 0..<DoodleRules.wordCount {
+            let mapping = plan.artists[word]!
+            XCTAssertEqual(mapping.count, plan.players.count)
+            for (guesser, artist) in mapping {
+                XCTAssertNotEqual(guesser, artist, "word \(word)")
+            }
+            XCTAssertEqual(Set(mapping.values), Set(plan.players),
+                           "every drawing for word \(word) must be dealt exactly once")
+        }
+    }
+
+    func testTheFreshestWordsAreNotTheFirstTwoGuesses() {
+        let plan = plan()
+        XCTAssertFalse(plan.order.prefix(2).contains(DoodleRules.wordCount - 1))
+        XCTAssertFalse(plan.order.prefix(2).contains(DoodleRules.wordCount - 2))
+    }
+
+    func testTheSameSeedBuildsTheSamePlan() {
+        XCTAssertEqual(plan(seed: 7), plan(seed: 7))
+    }
+
+    func testTwoPlayersAlwaysSwap() {
+        let plan = plan(playerCount: 2)
+        for word in 0..<DoodleRules.wordCount {
+            let mapping = plan.artists[word]!
+            XCTAssertEqual(mapping["aaaa1111"], "bbbb2222")
+            XCTAssertEqual(mapping["bbbb2222"], "aaaa1111")
+        }
+    }
+
+    func testAPlanNeedsTwoPlayers() {
+        XCTAssertNil(DoodlePlan.make(seed: 1, players: ["only-one"], words: DoodleWords.all))
+    }
+}
+
+final class DoodleScoringTests: XCTestCase {
+
+    private let seed: UInt32 = 123
+
+    private func plan() -> DoodlePlan {
+        DoodlePlan.make(seed: seed,
+                        players: ["aaaa1111", "bbbb2222", "cccc3333"],
+                        words: DoodleWords.draw(seed: seed))!
+    }
+
+    func testACorrectGuessScoresForBothPeople() {
+        let plan = plan()
+        let player = "aaaa1111"
+        var guesses: [String: [Int: DoodleGuess]] = [:]
+
+        for (word, artist) in plan.sequence(for: player) {
+            guesses[player, default: [:]][word] = DoodleGuess(text: plan.words[word],
+                                                               artist: artist,
+                                                               createdAt: 0)
+        }
+
+        let table = DoodleScoring.standings(
+            plan: plan,
+            guesses: guesses,
+            names: ["aaaa1111": "Alex", "bbbb2222": "Sam", "cccc3333": "Jo"],
+            me: player
+        )
+        let alex = table.first { $0.playerID == player }!
+        XCTAssertEqual(alex.guesses, DoodleRules.wordCount)
+        XCTAssertEqual(alex.total, DoodleRules.wordCount)
+
+        // Every artist Alex understood got the same point Alex did, however
+        // many of their drawings Alex happened to see.
+        let expected = Dictionary(grouping: plan.sequence(for: player), by: \.artist)
+            .mapValues(\.count)
+        for (artist, count) in expected {
+            XCTAssertEqual(table.first { $0.playerID == artist }?.artistPoints, count)
+        }
+    }
+
+    func testAWrongGuessScoresNothing() {
+        let plan = plan()
+        let guesses = ["aaaa1111": [0: DoodleGuess(text: "nonsense", artist: "bbbb2222", createdAt: 0)]]
+        let table = DoodleScoring.standings(plan: plan,
+                                            guesses: guesses,
+                                            names: [:],
+                                            me: nil)
+        XCTAssertTrue(table.allSatisfy { $0.total == 0 })
+    }
+
+    func testTheRankingPutsTheHighestScoreFirstAndTiesLevel() {
+        let plan = plan()
+        let names = ["aaaa1111": "Alex", "bbbb2222": "Sam", "cccc3333": "Jo"]
+        let empty = DoodleScoring.standings(plan: plan, guesses: [:], names: names, me: nil)
+        XCTAssertTrue(empty.allSatisfy { $0.rank == 1 }, "an empty game is a three-way tie")
+
+        // Give Alex a point from one correct guess; the artist (not Alex) gets
+        // the other, so the two of them lead.
+        let sequence = plan.sequence(for: "aaaa1111")
+        let correct = sequence[0]
+        let guesses = ["aaaa1111": [correct.word: DoodleGuess(text: plan.words[correct.word],
+                                                              artist: correct.artist,
+                                                              createdAt: 0)]]
+        let table = DoodleScoring.standings(plan: plan, guesses: guesses, names: names, me: nil)
+        XCTAssertEqual(table.first?.total, 1)
+        XCTAssertEqual(table.filter { $0.total == 1 }.count, 2)
+        XCTAssertEqual(table.filter { $0.rank == 1 }.count, 2)
+    }
+}
+
+/// The room against the real database.
+///
+/// Rules are half of this game: a drawing that the rules refuse, or a phase
+/// write that is silently denied, would only show up on two phones in a room.
+/// This posts a throwaway room and walks the writes, and is skipped when there
+/// is no Firebase configuration. The room is left for the nightly prune, as the
+/// other presence tests do.
+@MainActor
+final class DoodleServiceTests: XCTestCase {
+
+    func testARoomCanBeCreatedDrawnGuessedAndLeft() async throws {
+        let service = DoodleService.shared
+        try XCTSkipUnless(service.isAvailable, "needs a configured Firebase project")
+
+        let room = GameCode.make()
+        let playerID = PlayerIdentity.id
+        let short = DoodleService.shortID(playerID: playerID, gameID: room)
+
+        try await service.createGame(gameID: room,
+                                     seed: 12_345,
+                                     creatorName: "Doodle Tester",
+                                     playerID: playerID)
+
+        let drawing = DoodleDrawing(data: PKDrawing().dataRepresentation(),
+                                    width: 300,
+                                    height: 300)
+        try await service.uploadDrawing(gameID: room,
+                                        playerID: playerID,
+                                        wordIndex: 0,
+                                        drawing: drawing)
+        let fetched = try await service.fetchDrawing(gameID: room, artist: short, wordIndex: 0)
+        XCTAssertEqual(fetched.data, drawing.data)
+        XCTAssertEqual(fetched.width, 300)
+
+        try await service.startDrawing(gameID: room)
+        try await service.markDrawingDone(gameID: room, playerID: playerID)
+        try await service.startGuessing(gameID: room, guessers: [short])
+        try await service.submitGuess(gameID: room,
+                                      playerID: playerID,
+                                      wordIndex: 0,
+                                      text: "dog",
+                                      artist: short)
+        try await service.markGuessingDone(gameID: room, playerID: playerID)
+
+        service.removePresence(gameID: room, playerID: playerID)
+    }
+}

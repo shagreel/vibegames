@@ -90,7 +90,8 @@
 		</dict>
 
 		<!-- The nickname, kept on the device and written into the room so the
-		     other players can see whose turn it is. -->
+		     other players can see whose turn it is; and the pictures and typed
+		     guesses in Vibe Doodle, which live in the game room for the round. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>

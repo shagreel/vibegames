@@ -186,6 +186,128 @@
         }
       }
     },
+    "doodle": {
+      "$gameId": {
+        ".read": true,
+        ".write": "!data.exists()",
+        ".validate": "newData.hasChildren(['meta'])",
+        "meta": {
+          ".validate": "newData.hasChildren(['seed', 'creator', 'host', 'createdAt', 'phase'])",
+          "seed": {
+            ".write": "!data.exists()",
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 4294967296 && newData.val() % 1 === 0"
+          },
+          "creator": {
+            ".write": "!data.exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^.{1,24}$/)"
+          },
+          "host": {
+            ".write": "!data.exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{8}$/)"
+          },
+          "createdAt": {
+            ".write": "!data.exists()",
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 300000"
+          },
+          "phase": {
+            ".write": true,
+            ".validate": "newData.val() === 'lobby' || newData.val() === 'drawing' || newData.val() === 'guessing'"
+          },
+          "drawStartedAt": {
+            ".write": true,
+            ".validate": "newData.isNumber()"
+          },
+          "guessStartedAt": {
+            ".write": true,
+            ".validate": "newData.isNumber()"
+          },
+          "guessers": {
+            ".write": true,
+            ".validate": "newData.isString() && newData.val().length <= 400"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          ".write": true,
+          "$playerId": {
+            ".validate": "newData.val() === null || (newData.hasChildren(['name', 'joinedAt']) && newData.child('name').isString() && newData.child('name').val().matches(/^.{1,24}$/) && newData.child('joinedAt').isNumber())",
+            "name": {
+              ".validate": "newData.isString() && newData.val().matches(/^.{1,24}$/)"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "drawings": {
+          ".write": true,
+          "$playerId": {
+            "$wordIndex": {
+              ".validate": "newData.hasChildren(['data', 'width', 'height', 'updatedAt'])",
+              "data": {
+                ".validate": "newData.isString() && newData.val().length <= 500000"
+              },
+              "width": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2048"
+              },
+              "height": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2048"
+              },
+              "updatedAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "guesses": {
+          ".write": true,
+          "$playerId": {
+            "$wordIndex": {
+              ".validate": "newData.hasChildren(['text', 'artist', 'createdAt'])",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              },
+              "artist": {
+                ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{8}$/)"
+              },
+              "createdAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 300000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "done": {
+          ".write": true,
+          "drawing": {
+            "$playerId": {
+              ".validate": "newData.isBoolean()"
+            }
+          },
+          "guessing": {
+            "$playerId": {
+              ".validate": "newData.isBoolean()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "feedback": {
       ".read": true,
       "$entryId": {

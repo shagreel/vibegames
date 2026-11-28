@@ -42,6 +42,48 @@ enum RoomSetup {
         return accepted
     }
 
+
+    /// Writes a whole node, for the bits of a second player a test has to stand
+    /// in for. Returns whether the database accepted it.
+    static func write(path: String, value: Any) -> Bool {
+        let url = URL(string: "https://vibe-words-party-default-rtdb.firebaseio.com"
+                      + "/\(path).json")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)
+
+        let finished = DispatchSemaphore(value: 0)
+        var accepted = false
+        URLSession.shared.dataTask(with: request) { _, response, _ in
+            accepted = (response as? HTTPURLResponse)?.statusCode == 200
+            finished.signal()
+        }.resume()
+        _ = finished.wait(timeout: .now() + 15)
+        return accepted
+    }
+
+
+    /// Merges a few fields instead of replacing the whole node. Used for a phase
+    /// change, where the rules rightly refuse a rewrite of the seed and creator.
+    static func patch(path: String, value: Any) -> Bool {
+        let url = URL(string: "https://vibe-words-party-default-rtdb.firebaseio.com"
+                      + "/\(path).json")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)
+
+        let finished = DispatchSemaphore(value: 0)
+        var accepted = false
+        URLSession.shared.dataTask(with: request) { _, response, _ in
+            accepted = (response as? HTTPURLResponse)?.statusCode == 200
+            finished.signal()
+        }.resume()
+        _ = finished.wait(timeout: .now() + 15)
+        return accepted
+    }
+
     /// Reads one node of the room, so a test can see what the app wrote — the
     /// word to type, the winner it recorded, the roster it left behind.
     static func read(path: String) -> Any? {

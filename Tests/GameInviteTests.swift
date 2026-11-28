@@ -33,6 +33,14 @@ final class GameInviteTests: XCTestCase {
                       "and the code should still be there for anybody using the app — got: \(text)")
     }
 
+    func testTheIOSOnlyGameInviteDoesNotLinkToAWebPageThatDoesNotExist() {
+        let text = GameInvite.text(game: .doodle, code: "tram-puff")
+
+        XCTAssertFalse(text.contains("http"), "Vibe Doodle has no browser route — got: \(text)")
+        XCTAssertTrue(text.contains("TRAM PUFF"), "the code is still how a phone joins — got: \(text)")
+        XCTAssertFalse(AppAnalytics.Game.doodle.isWebPlayable)
+    }
+
     /// The link is the point: `?game=` is how the browser joins, and the two
     /// words are how a person joins from the app.
     func testEveryGamesLinkOpensItsOwnRoom() {
