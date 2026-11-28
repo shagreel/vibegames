@@ -17,7 +17,7 @@ The shell is a hub with seven playable games.
 | **Vibe Pairings** — find three cards that agree on every feature | Solo, or a race on the same table | Firebase Realtime Database |
 | **Similar Vibe** — describe the word without saying it | Two teams of two or more | Firebase Realtime Database |
 | **Vibe Ten** — pair the digits, clear the board | Solo, or a race on the same board | Firebase Realtime Database |
-| **Vibe Doodle** — draw fifteen words in five seconds each, then guess the room's pictures | Two or more, iOS only | Firebase Realtime Database |
+| **Vibe Doodle** — draw fifteen words in five seconds each, then guess the room's pictures | One or more, iOS only | Firebase Realtime Database |
 
 ## Vibe Five
 

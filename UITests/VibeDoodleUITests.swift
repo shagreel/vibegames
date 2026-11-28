@@ -35,7 +35,7 @@ final class VibeDoodleUITests: XCTestCase {
 
         let start = app.buttons["doodle.startDrawing"]
         XCTAssertTrue(start.exists)
-        XCTAssertFalse(start.isEnabled, "one player is not a game")
+        XCTAssertTrue(start.isEnabled, "one player can draw and then guess their own pictures")
     }
 }
 

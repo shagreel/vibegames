@@ -14,6 +14,7 @@ struct DoodleGuessResult: Equatable {
     let correct: Bool
     let word: String
     let artistName: String
+    let artistIsMe: Bool
     let guesserPoint: Int
     let artistPoint: Int
 }
@@ -151,11 +152,11 @@ final class VibeDoodleModel: ObservableObject {
     }
 
     var canStartDrawing: Bool {
-        isHost && phase == .lobby && playerCount >= 2
+        isHost && phase == .lobby && playerCount >= 1
     }
 
     var canStartGuessing: Bool {
-        isHost && phase == .drawing && playerCount >= 2 && allPresentDrawingsDone
+        isHost && phase == .drawing && playerCount >= 1 && allPresentDrawingsDone
     }
 
     var isMyDrawingDone: Bool {
@@ -264,7 +265,7 @@ final class VibeDoodleModel: ObservableObject {
     func startGuessing() async {
         guard canStartGuessing, let gameID = sharedGameID else { return }
         let guessers = players.map(\.id).filter { snapshot.drawingDone.contains($0) }.sorted()
-        guard guessers.count >= 2 else { return }
+        guard !guessers.isEmpty else { return }
 
         do {
             try await service.startGuessing(gameID: gameID, guessers: guessers)
@@ -661,6 +662,7 @@ final class VibeDoodleModel: ObservableObject {
         let word = words[current.wordIndex]
         let correct = DoodleWords.matches(text, word)
         let artistName = snapshot.name(of: current.artist) ?? current.artist
+        let artistIsMe = current.artist == myShortID
 
         isSubmittingGuess = true
         Task { [weak self] in
@@ -676,8 +678,9 @@ final class VibeDoodleModel: ObservableObject {
                     correct: correct,
                     word: word,
                     artistName: artistName,
+                    artistIsMe: artistIsMe,
                     guesserPoint: correct ? 1 : 0,
-                    artistPoint: correct ? 1 : 0
+                    artistPoint: correct && !artistIsMe ? 1 : 0
                 )
                 self.guessText = text
             } catch {

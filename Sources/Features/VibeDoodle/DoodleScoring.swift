@@ -38,7 +38,11 @@ enum DoodleScoring {
                       DoodleWords.matches(guess.text, plan.words[word]),
                       let artist = plan.artists[word]?[guesser] else { continue }
                 guessPoints[guesser, default: 0] += 1
-                artistPoints[artist, default: 0] += 1
+                // Alone, the guesser and the artist are the same person. One
+                // correct picture is one point, not two against yourself.
+                if artist != guesser {
+                    artistPoints[artist, default: 0] += 1
+                }
             }
         }
 

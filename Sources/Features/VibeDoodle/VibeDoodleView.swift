@@ -204,8 +204,8 @@ struct VibeDoodleView: View {
                         .opacity(model.canStartDrawing ? 1 : 0.45)
                         .accessibilityIdentifier("doodle.startDrawing")
 
-                        if model.playerCount < 2 {
-                            Text("At least two players are needed. Share the code above.")
+                        if model.playerCount == 1 {
+                            Text("You can start alone: draw all fifteen, then guess your own pictures. Share the code to add more players.")
                                 .font(.system(size: 13, weight: .medium, design: .rounded))
                                 .foregroundStyle(VibeTheme.tertiaryText)
                                 .multilineTextAlignment(.center)
@@ -621,8 +621,10 @@ struct VibeDoodleView: View {
 
             Text("Drawn by \(result.artistName). "
                  + (result.correct
-                    ? "You both get a point."
-                    : "No point this time — but the picture was theirs."))
+                    ? (result.artistIsMe ? "You get a point." : "You both get a point.")
+                    : (result.artistIsMe
+                       ? "No point this time."
+                       : "No point this time — but the picture was theirs.")))
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(VibeTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)

@@ -208,7 +208,7 @@ struct GameInstructions {
         bullets: [
             Bullet(lead: "Five seconds", text: "Per word, with a beep for the last three."),
             Bullet(lead: "One second", text: "The STOP pause between words. Drawing is locked."),
-            Bullet(lead: "Two players", text: "The minimum. There is no solo mode — the game is the room."),
+            Bullet(lead: "One player", text: "Draw all fifteen, then guess your own pictures. More players make it a room game."),
             Bullet(lead: "Host", text: "Starts the drawing phase, then starts the guessing phase when every drawing is in."),
         ])
 

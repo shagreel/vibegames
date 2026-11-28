@@ -5,8 +5,8 @@ Store Connect, and the list below says which is which and in what order.
 
 One decision in here was a judgement rather than a step — **the donation link**
 — and it is settled: the app names the website and links nothing. The other
-thing at the bottom is not a decision but a fact to be ready for: **Similar Vibe
-and Vibe Doodle** cannot be played by a reviewer with one device.
+thing at the bottom is not a decision but a fact to be ready for: **Similar Vibe**
+cannot be played by a reviewer with one device. Vibe Doodle can.
 
 ---
 
@@ -154,9 +154,10 @@ it is the one field in this file I cannot fill in.*
 
 ```
 Vibe Doodle is here: draw fifteen words against a five-second clock, then guess
-the room's pictures. Vibe Pairings keeps its table when a round gets busy, the
-dice no longer show the previous roll after a quick second shake, First Player
-is a widget, and feedback sends reliably even when the connection drops.
+the pictures — on your own or with the room. Vibe Pairings keeps its table when
+a round gets busy, the dice no longer show the previous roll after a quick
+second shake, First Player is a widget, and feedback sends reliably even when
+the connection drops.
 ```
 
 **Category**: Games → **Family** primary, Games → **Word** secondary.
@@ -224,16 +225,16 @@ Suggested notes to paste in:
 ```
 No account or sign-in: every game is playable immediately after opening.
 
-Most games have a solo mode — Vibe Five, Word Vibe, Number Vibe, Vibe Pairings and
-Vibe Ten — so the app can be reviewed fully on one device. Tap a game, then
-"Solo" or "Play on this device".
+Every game except Similar Vibe has a solo mode — Vibe Five, Word Vibe, Number
+Vibe, Vibe Pairings, Vibe Ten and Vibe Doodle — so the app can be reviewed fully
+on one device. Tap a game, then "Solo" or "Play on this device"; in Vibe Doodle,
+start a room alone, draw all fifteen words, then guess your own pictures.
 
-Similar Vibe and Vibe Doodle are the exceptions: Similar Vibe is two teams of
-two, and Vibe Doodle needs two people to draw and then guess each other's
-pictures. Each player uses their own device, so neither can be exercised with
-one phone. Both lobbies say so rather than starting a round that cannot be
-played. They are there for the same reason the other games are: they are games
-my family plays, and the solo games demonstrate the app's functionality in full.
+Similar Vibe is the exception: it is two teams of two, each player on their own
+device, so it cannot be exercised with one phone. Its lobby says so rather than
+starting a round that cannot be played. It is there for the same reason the
+other games are: it is a game my family plays, and the solo games demonstrate
+the app's functionality in full.
 
 Vibe Doodle pictures and guesses are visible only to the players in that private,
 code-invited room. There is no public feed, no discovery, no strangers, no
@@ -251,13 +252,13 @@ not work — it comes straight to me.
 
 ## One thing to know
 
-### Two games cannot be reviewed on one device
+### Similar Vibe cannot be reviewed on one device
 
-Not a rejection by itself — five games are fully playable solo — but a reviewer
-may ask how Similar Vibe and Vibe Doodle work. Options: leave the review notes
-as above and answer if asked; record a short video of a round and put the link in
-the notes; or leave it and see. Vibe Doodle was designed as a room game, and
-adding a solo mode would be a different game rather than a submission chore.
+Not a rejection by itself — six games are fully playable solo — but a reviewer
+may ask how Similar Vibe works. Options: leave the review notes as above and
+answer if asked; record a short video of a round and put the link in the notes;
+or leave it and see. Vibe Doodle is playable alone: draw all fifteen pictures,
+then guess them.
 
 ---
 

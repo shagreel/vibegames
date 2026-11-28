@@ -38,7 +38,7 @@ struct DoodlePlan: Equatable {
                      players: [String],
                      words: [String]) -> DoodlePlan? {
         let sorted = Array(Set(players)).sorted()
-        guard sorted.count >= 2, words.count >= DoodleRules.wordCount else { return nil }
+        guard !sorted.isEmpty, words.count >= DoodleRules.wordCount else { return nil }
         let count = DoodleRules.wordCount
         let roundWords = Array(words.prefix(count))
 
@@ -53,7 +53,11 @@ struct DoodlePlan: Equatable {
             var generator = SeededGenerator(seed: seed &+ UInt32(attempt) &* 7_919)
             var artists: [Int: [String: String]] = [:]
             for word in 0..<count {
-                let dealt = derangement(of: sorted, using: &generator)
+                // One player draws for themselves; there is nobody else at the
+                // table, and a solo round is still a round.
+                let dealt = sorted.count == 1
+                    ? sorted
+                    : derangement(of: sorted, using: &generator)
                 var byGuesser: [String: String] = [:]
                 for (index, guesser) in sorted.enumerated() {
                     byGuesser[guesser] = dealt[index]

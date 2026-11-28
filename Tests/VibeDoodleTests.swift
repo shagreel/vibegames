@@ -119,8 +119,16 @@ final class DoodlePlanTests: XCTestCase {
         }
     }
 
-    func testAPlanNeedsTwoPlayers() {
-        XCTAssertNil(DoodlePlan.make(seed: 1, players: ["only-one"], words: DoodleWords.all))
+    func testOnePlayerCanPlayAlone() {
+        let solo = "solo1234"
+        let plan = DoodlePlan.make(seed: 1, players: [solo], words: DoodleWords.all)
+        XCTAssertNotNil(plan)
+        XCTAssertEqual(plan?.order.count, DoodleRules.wordCount)
+        XCTAssertEqual(plan?.sequence(for: solo).count, DoodleRules.wordCount)
+        for word in 0..<DoodleRules.wordCount {
+            XCTAssertEqual(plan?.artists[word]?[solo], solo,
+                           "alone, the only picture is your own")
+        }
     }
 }
 
@@ -172,6 +180,23 @@ final class DoodleScoringTests: XCTestCase {
                                             names: [:],
                                             me: nil)
         XCTAssertTrue(table.allSatisfy { $0.total == 0 })
+    }
+
+    func testAloneACorrectGuessIsOnePoint() {
+        let solo = "solo1234"
+        let plan = DoodlePlan.make(seed: 7, players: [solo], words: DoodleWords.draw(seed: 7))!
+        var guesses: [String: [Int: DoodleGuess]] = [:]
+        for (word, artist) in plan.sequence(for: solo) {
+            guesses[solo, default: [:]][word] = DoodleGuess(text: plan.words[word],
+                                                             artist: artist,
+                                                             createdAt: 0)
+        }
+        let table = DoodleScoring.standings(plan: plan, guesses: guesses,
+                                            names: [solo: "Solo"], me: solo)
+        XCTAssertEqual(table.count, 1)
+        XCTAssertEqual(table[0].total, DoodleRules.wordCount)
+        XCTAssertEqual(table[0].guesses, DoodleRules.wordCount)
+        XCTAssertEqual(table[0].artistPoints, 0)
     }
 
     func testTheRankingPutsTheHighestScoreFirstAndTiesLevel() {
