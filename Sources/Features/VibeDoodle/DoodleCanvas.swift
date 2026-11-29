@@ -62,6 +62,15 @@ struct DoodleCanvasView: UIViewRepresentable {
 /// Turns a stored PencilKit document into the picture a guesser sees.
 @MainActor
 enum DoodleImage {
+    /// Whether the artist left the canvas untouched. An empty PencilKit
+    /// document is a valid drawing — it is what the app captured when the
+    /// player simply ran out of time — and the guesser should be told that the
+    /// picture is blank rather than being shown an empty white square.
+    static func isBlank(_ drawing: DoodleDrawing) -> Bool {
+        guard let pencil = try? PKDrawing(data: drawing.data) else { return true }
+        return pencil.strokes.isEmpty
+    }
+
     static func render(_ drawing: DoodleDrawing) -> UIImage? {
         guard let pencil = try? PKDrawing(data: drawing.data) else { return nil }
         let width = max(CGFloat(drawing.width), 1)

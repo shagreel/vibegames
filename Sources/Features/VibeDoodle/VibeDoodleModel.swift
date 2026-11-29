@@ -55,6 +55,7 @@ final class VibeDoodleModel: ObservableObject {
 
     @Published private(set) var currentGuess: DoodleCurrentGuess?
     @Published private(set) var currentImage: UIImage?
+    @Published private(set) var currentDrawingIsBlank = false
     @Published private(set) var isLoadingDrawing = false
     @Published var guessText = ""
     @Published private(set) var guessResult: DoodleGuessResult?
@@ -602,7 +603,11 @@ final class VibeDoodleModel: ObservableObject {
         guard phase == .guessing, let plan, let me = myShortID, let order = plan.orders[me] else {
             return
         }
-        guard guessResult == nil, !isMyGuessingDone else { return }
+        // The write can update the guesses observer before `submitGuess` has
+        // finished recording its result. Without this guard the next picture
+        // would load behind the result card, which is exactly the early switch
+        // this is here to prevent.
+        guard !isSubmittingGuess, guessResult == nil, !isMyGuessingDone else { return }
 
         let completed = completedWords
         guard let word = order.first(where: { !completed.contains($0) }) else {
@@ -615,6 +620,7 @@ final class VibeDoodleModel: ObservableObject {
 
         currentGuess = DoodleCurrentGuess(wordIndex: word, artist: artist)
         currentImage = nil
+        currentDrawingIsBlank = false
         isLoadingDrawing = true
         guessText = ""
         loadDrawing(word: word, artist: artist)
@@ -633,6 +639,7 @@ final class VibeDoodleModel: ObservableObject {
                                                                   wordIndex: word)
                 guard token == self.loadToken else { return }
                 self.currentImage = DoodleImage.render(drawing)
+                self.currentDrawingIsBlank = DoodleImage.isBlank(drawing)
                 if self.currentImage == nil {
                     self.errorMessage = "That drawing could not be displayed."
                 }
@@ -649,6 +656,7 @@ final class VibeDoodleModel: ObservableObject {
         guard let current = currentGuess else { return }
         isLoadingDrawing = true
         currentImage = nil
+        currentDrawingIsBlank = false
         errorMessage = nil
         loadDrawing(word: current.wordIndex, artist: current.artist)
     }
@@ -696,6 +704,7 @@ final class VibeDoodleModel: ObservableObject {
         guessText = ""
         currentGuess = nil
         currentImage = nil
+        currentDrawingIsBlank = false
         syncGuess()
     }
 

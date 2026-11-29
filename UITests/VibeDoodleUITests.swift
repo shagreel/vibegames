@@ -150,6 +150,12 @@ extension VibeDoodleUITests {
         start.tap()
 
         let cue = app.descendants(matching: .any)["doodle.cue"].firstMatch
+        let canvas = app.descendants(matching: .any)["doodle.canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let from = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
+        let to = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.65))
+        from.press(forDuration: 0.1, thenDragTo: to)
+
         let stopped = expectation(for: NSPredicate(format: "label == 'STOP'"),
                                   evaluatedWith: cue)
         wait(for: [stopped], timeout: 9)
@@ -254,5 +260,8 @@ extension VibeDoodleUITests {
 
         XCTAssertTrue(app.textFields["doodle.guessField"].waitForExistence(timeout: 20),
                       "starting guessing should open the picture screen")
+        XCTAssertTrue(app.descendants(matching: .any)["doodle.blankDrawing"]
+                        .firstMatch.waitForExistence(timeout: 15),
+                      "an untouched canvas should say so rather than showing a white square")
     }
 }

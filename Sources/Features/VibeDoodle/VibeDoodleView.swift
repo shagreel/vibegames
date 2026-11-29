@@ -513,12 +513,29 @@ struct VibeDoodleView: View {
                 .fill(Color.white)
 
             if let image = model.currentImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .accessibilityLabel("A drawing to guess")
-                    .accessibilityIdentifier("doodle.guessImage")
+                if model.currentDrawingIsBlank {
+                    VStack(spacing: 8) {
+                        Image(systemName: "pencil.slash")
+                            .font(.system(size: 34, weight: .bold))
+                            .foregroundStyle(VibeTheme.tertiaryText)
+                        Text("No drawing was made for this word.")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(VibeTheme.secondaryText)
+                        Text("You can still guess, or type ? if you cannot tell.")
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(VibeTheme.tertiaryText)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(20)
+                    .accessibilityIdentifier("doodle.blankDrawing")
+                } else {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .accessibilityLabel("A drawing to guess")
+                        .accessibilityIdentifier("doodle.guessImage")
+                }
             } else if model.isLoadingDrawing {
                 VStack(spacing: 10) {
                     ProgressView()
@@ -573,7 +590,7 @@ struct VibeDoodleView: View {
                     }
                     .submitLabel(.done)
                     .onSubmit { model.submitGuess() }
-                    .disabled(model.isSubmittingGuess)
+                    .disabled(model.isSubmittingGuess || model.isLoadingDrawing)
                     .accessibilityIdentifier("doodle.guessField")
 
                 Button {
@@ -591,7 +608,8 @@ struct VibeDoodleView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(model.guessText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || model.isSubmittingGuess)
+                          || model.isSubmittingGuess
+                          || model.isLoadingDrawing)
                 .accessibilityIdentifier("doodle.guessSubmit")
             }
         }

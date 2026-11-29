@@ -34,6 +34,17 @@ final class DoodleWordsTests: XCTestCase {
     }
 }
 
+@MainActor
+final class DoodleDrawingTests: XCTestCase {
+
+    func testAnEmptyCanvasIsRecognisedAsBlank() {
+        let empty = DoodleDrawing(data: PKDrawing().dataRepresentation(),
+                                  width: 300, height: 300)
+        XCTAssertTrue(DoodleImage.isBlank(empty))
+        XCTAssertTrue(DoodleImage.isBlank(DoodleDrawing(data: Data(), width: 300, height: 300)))
+    }
+}
+
 final class DoodleTimelineTests: XCTestCase {
 
     func testTheClockHasFiveSecondsLiveAndOneSecondLocked() {
