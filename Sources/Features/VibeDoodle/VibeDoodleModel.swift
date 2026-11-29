@@ -63,6 +63,7 @@ final class VibeDoodleModel: ObservableObject {
     @Published private(set) var isDrawingWindow = false
     @Published private(set) var remaining: TimeInterval = 0
     @Published private(set) var breakRemaining = 0
+    @Published private(set) var isWaitingForStroke = false
     @Published private(set) var savedCount = 0
     @Published private(set) var isFinishingDrawing = false
     @Published private(set) var drawingPhaseComplete = false
@@ -557,6 +558,7 @@ final class VibeDoodleModel: ObservableObject {
         drawingStartedAt = nil
         captureHoldWord = nil
         localElapsedOffset = 0
+        isWaitingForStroke = false
         remaining = 0
         breakRemaining = 0
         savedCount = 0
@@ -587,6 +589,7 @@ final class VibeDoodleModel: ObservableObject {
             if elapsed >= endOfWindow {
                 captureHoldWord = active
                 isDrawingWindow = false
+                isWaitingForStroke = true
                 return
             }
         }
@@ -599,6 +602,7 @@ final class VibeDoodleModel: ObservableObject {
             elapsed = endOfWindow
             endWord(held)
             captureHoldWord = nil
+            isWaitingForStroke = false
             return
         }
 
@@ -654,6 +658,7 @@ final class VibeDoodleModel: ObservableObject {
     private func beginWord(_ word: Int) {
         activeWordIndex = word
         isDrawingWindow = true
+        isWaitingForStroke = false
         breakRemaining = 0
         lastBeepSecond = 4
         canvas.clear()
@@ -671,6 +676,7 @@ final class VibeDoodleModel: ObservableObject {
         // but the read is the last chance to keep every stroke.
         let drawing = canvas.capture()
         canvas.isEnabled = false
+        isWaitingForStroke = false
         finishedWords.insert(word)
         capturedDrawings[word] = drawing
         upload(word: word, drawing: drawing)

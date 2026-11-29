@@ -350,22 +350,29 @@ struct VibeDoodleView: View {
 
             if !model.isDrawingWindow {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color.black.opacity(0.62))
+                    .fill(Color.black.opacity(0.97))
+                    // No `allowsHitTesting(false)`: once STOP is up, no new
+                    // touches reach the canvas. A stroke already under the
+                    // finger still belongs to PencilKit until it lifts.
                     .overlay {
                         VStack(spacing: 8) {
-                            Text("STOP")
-                                .font(.system(size: 46, weight: .black, design: .rounded))
+                            Text(model.isWaitingForStroke ? "KEEPING IT" : "STOP")
+                                .font(.system(size: 40, weight: .black, design: .rounded))
                                 .kerning(2)
                                 .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
 
-                            Text(model.breakRemaining > 0
-                                 ? "Next word in \(model.breakRemaining)"
-                                 : "Next word coming up")
+                            Text(model.isWaitingForStroke
+                                 ? "Lift your finger — the last stroke is being saved."
+                                 : (model.breakRemaining > 0
+                                    ? "Next word in \(model.breakRemaining)"
+                                    : "Next word coming up"))
                                 .font(.system(size: 15, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.82))
+                                .multilineTextAlignment(.center)
                         }
+                        .padding(.horizontal, 24)
                     }
-                    .allowsHitTesting(false)
                     .accessibilityIdentifier("doodle.stopCue")
             }
         }

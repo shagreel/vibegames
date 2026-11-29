@@ -44,7 +44,54 @@ enum DoodleWords {
         "treasure", "skull", "magnifying glass",
 
         // Characters and stories
-        "ghost", "vampire", "zombie", "wizard", "witch", "pirate", "astronaut"
+        "ghost", "vampire", "zombie", "wizard", "witch", "pirate", "astronaut",
+
+        // More animals
+        "camel", "koala", "panda", "kangaroo", "hippo", "rhino", "cheetah",
+        "zebra", "squirrel", "hedgehog", "badger", "otter", "seal", "dolphin",
+        "octopus", "crab", "lobster", "jellyfish", "starfish", "seahorse",
+        "parrot", "flamingo", "peacock", "swan", "goose", "turkey", "rooster",
+        "goat", "donkey", "llama", "hamster", "goldfish", "ant", "ladybug",
+        "beetle", "grasshopper", "dragonfly", "caterpillar", "worm", "bat",
+        "eagle", "hawk",
+
+        // More places
+        "river", "lake", "ocean", "forest", "desert", "cave", "cliff", "hill",
+        "valley", "meadow", "field", "path", "road", "tunnel", "pier", "harbor",
+        "tower", "church", "well", "fountain", "statue", "pyramid", "temple",
+        "igloo", "cabin", "hut", "barn",
+
+        // More things around the house
+        "spoon", "fork", "knife", "plate", "bowl", "cup", "kettle", "toaster",
+        "oven", "fridge", "washing machine", "vacuum", "broom", "mop", "bucket",
+        "soap", "towel", "pillow", "blanket", "bed", "sofa", "stool", "shelf",
+        "drawer", "wardrobe", "painting", "frame", "poster", "calendar",
+        "envelope", "stamp", "package", "box", "basket", "backpack", "suitcase",
+        "wallet", "purse", "raincoat", "boot", "sandal", "glove", "scarf",
+        "belt", "tie", "shirt", "dress", "trousers", "sock", "button", "needle",
+        "thread",
+
+        // More food
+        "orange", "lemon", "cherry", "grape", "pear", "peach", "pineapple",
+        "coconut", "avocado", "tomato", "potato", "onion", "garlic", "pepper",
+        "corn", "sandwich", "burger", "hot dog", "taco", "sushi", "noodle",
+        "soup", "salad", "pancake", "waffle", "muffin", "cupcake", "chocolate",
+        "candy", "honey", "jam", "cereal",
+
+        // Actions
+        "jump", "run", "swim", "dance", "sleep", "laugh", "cry", "wave", "climb",
+        "kick", "throw", "catch", "read", "write", "sing", "cook", "drive",
+        "fly", "dig", "paint", "build", "skate", "ski", "surf", "camp", "hike",
+
+        // More transport
+        "truck", "van", "taxi", "ambulance", "fire truck", "police car",
+        "motorcycle", "sailboat", "canoe", "kayak", "ferry", "spaceship",
+        "satellite", "ufo",
+
+        // More people
+        "cowboy", "ninja", "knight", "king", "queen", "princess", "prince",
+        "fairy", "genie", "troll", "ogre", "elf", "gnome", "superhero", "clown",
+        "chef", "doctor", "teacher", "farmer", "artist", "singer"
     ]
 
     /// Fifteen words, in the order everybody draws them.
@@ -60,6 +107,22 @@ enum DoodleWords {
         return Array(pool.prefix(min(count, pool.count)))
     }
 
+    /// Words that a table would accept for another word in this bank. These
+    /// are synonyms, not categories: "bike" is a bicycle, but "fruit" is not an
+    /// apple.
+    private static let aliases: [String: [String]] = [
+        "bicycle": ["bike", "cycle"],
+        "plane": ["airplane", "aeroplane", "aircraft"],
+        "boat": ["ship"],
+        "car": ["automobile"],
+        "phone": ["telephone", "mobile phone", "cellphone"],
+        "glasses": ["spectacles", "eyeglasses"],
+        "gift": ["present"],
+        "house": ["home"],
+        "teddy bear": ["teddy"],
+        "magnifying glass": ["magnifier"],
+    ]
+
     /// What a typed guess is compared as.
     ///
     /// Case, punctuation and spacing are not the game. "Ice cream",
@@ -69,9 +132,102 @@ enum DoodleWords {
         text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
+    private static let normalisedBank: Set<String> = Set(all.map(normalise))
+
+    /// The accepted spellings and synonyms for an answer.
+    static func acceptedAnswers(for answer: String) -> Set<String> {
+        var accepted: Set<String> = [normalise(answer)]
+        for alias in aliases[answer] ?? [] {
+            accepted.insert(normalise(alias))
+        }
+        for value in accepted {
+            accepted.formUnion(pluralForms(of: value))
+        }
+        return accepted
+    }
+
+    /// Every word and alias in the bank, so a near-miss that is actually a
+    /// different word ("house" for "horse") is not accepted as a typo.
+    private static let knownAnswers: Set<String> = {
+        var known = normalisedBank
+        for word in all {
+            known.formUnion(pluralForms(of: normalise(word)))
+        }
+        for (word, values) in aliases {
+            known.insert(normalise(word))
+            for value in values {
+                known.insert(normalise(value))
+                known.formUnion(pluralForms(of: normalise(value)))
+            }
+        }
+        return known
+    }()
+
+    /// A correct answer also allows simple typing mistakes.
+    ///
+    /// The threshold is deliberately small, and a guess that is exactly another
+    /// bank word is refused first. It should accept "bycicle" for bicycle, not
+    /// "train" for rain or "fruit" for apple.
     static func matches(_ guess: String, _ answer: String) -> Bool {
         let typed = normalise(guess)
-        return !typed.isEmpty && typed == normalise(answer)
+        guard !typed.isEmpty else { return false }
+
+        let accepted = acceptedAnswers(for: answer)
+        if accepted.contains(typed) { return true }
+        if knownAnswers.contains(typed) { return false }
+
+        guard typed.count >= 5 else { return false }
+
+        for candidate in accepted {
+            guard let first = typed.first, first == candidate.first else { continue }
+            let longest = max(typed.count, candidate.count)
+            let limit = longest >= 7 ? 2 : 1
+            guard abs(typed.count - candidate.count) <= limit else { continue }
+            if editDistance(typed, candidate) <= limit { return true }
+        }
+        return false
+    }
+
+    private static func pluralForms(of word: String) -> Set<String> {
+        guard !word.isEmpty else { return [] }
+        var forms: Set<String> = [word + "s"]
+        if word.hasSuffix("s") || word.hasSuffix("x")
+            || word.hasSuffix("ch") || word.hasSuffix("sh") {
+            forms.insert(word + "es")
+        }
+        if word.hasSuffix("y"), word.count > 1 {
+            let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+            if let before = word.dropLast().last, !vowels.contains(before) {
+                forms.insert(String(word.dropLast()) + "ies")
+            }
+        }
+        return forms
+    }
+
+    /// Damerau-Levenshtein, so a swapped pair of letters is one mistake rather
+    /// than two — "bicylce" is a very ordinary typo for bicycle.
+    private static func editDistance(_ first: String, _ second: String) -> Int {
+        let a = Array(first)
+        let b = Array(second)
+        var distance = Array(repeating: Array(repeating: 0, count: b.count + 1),
+                             count: a.count + 1)
+        for i in 0...a.count { distance[i][0] = i }
+        for j in 0...b.count { distance[0][j] = j }
+
+        for i in 1...max(1, a.count) where i <= a.count {
+            for j in 1...max(1, b.count) where j <= b.count {
+                let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                distance[i][j] = min(
+                    distance[i - 1][j] + 1,
+                    distance[i][j - 1] + 1,
+                    distance[i - 1][j - 1] + cost
+                )
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    distance[i][j] = min(distance[i][j], distance[i - 2][j - 2] + 1)
+                }
+            }
+        }
+        return distance[a.count][b.count]
     }
 }
 

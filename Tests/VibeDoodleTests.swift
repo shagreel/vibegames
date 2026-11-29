@@ -7,7 +7,7 @@ import XCTest
 final class DoodleWordsTests: XCTestCase {
 
     func testTheBankIsLargeEnoughAndHasNoRepeats() {
-        XCTAssertGreaterThanOrEqual(DoodleWords.all.count, 100)
+        XCTAssertGreaterThanOrEqual(DoodleWords.all.count, 300)
         XCTAssertEqual(Set(DoodleWords.all).count, DoodleWords.all.count)
         XCTAssertTrue(DoodleWords.all.allSatisfy { !$0.isEmpty && $0 == $0.lowercased() })
         XCTAssertTrue(DoodleWords.all.allSatisfy { $0.count <= 20 })
@@ -32,6 +32,26 @@ final class DoodleWordsTests: XCTestCase {
         XCTAssertTrue(DoodleWords.matches("ICECREAM", "ice cream"))
         XCTAssertFalse(DoodleWords.matches("ice", "ice cream"))
         XCTAssertFalse(DoodleWords.matches("", "dog"))
+    }
+
+    func testSynonymsAndSimpleMisspellingsAreAccepted() {
+        XCTAssertTrue(DoodleWords.matches("bike", "bicycle"))
+        XCTAssertTrue(DoodleWords.matches("airplane", "plane"))
+        XCTAssertTrue(DoodleWords.matches("ship", "boat"))
+        XCTAssertTrue(DoodleWords.matches("bycicle", "bicycle"))
+        XCTAssertTrue(DoodleWords.matches("bicylce", "bicycle"))
+        XCTAssertTrue(DoodleWords.matches("apples", "apple"))
+        XCTAssertTrue(DoodleWords.matches("giraf", "giraffe"))
+    }
+
+    /// Close is not the same as a synonym: a category word and a different
+    /// bank word must not score.
+    func testCategoriesAndOtherBankWordsAreNotAccepted() {
+        XCTAssertFalse(DoodleWords.matches("fruit", "apple"))
+        XCTAssertFalse(DoodleWords.matches("house", "horse"))
+        XCTAssertFalse(DoodleWords.matches("train", "rain"))
+        XCTAssertFalse(DoodleWords.matches("car", "cat"))
+        XCTAssertFalse(DoodleWords.matches("?", "dog"))
     }
 }
 

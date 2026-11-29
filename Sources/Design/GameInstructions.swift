@@ -201,7 +201,7 @@ struct GameInstructions {
             Section(title: "Drawing",
                     body: "The room starts together. A word appears at the top and the canvas is live for the draw time the host chose — three, four or five seconds, four by default. A beep sounds at three, two and one seconds left. The canvas locks for a one-second **STOP** pause, then clears for the next word. Draw with a finger or a Pencil — a shape is enough, there is no time for detail."),
             Section(title: "Guessing",
-                    body: "When everybody has finished drawing, the host starts the guessing phase. Every player sees fifteen pictures made by other people — one for each word, and never their own. Type the word you think the picture shows. The words are shuffled so the last drawings you made are not the first ones you have to guess."),
+                    body: "When everybody has finished drawing, the host starts the guessing phase. Every player sees fifteen pictures made by other people — one for each word, and never their own. Type the word you think the picture shows; simple misspellings and obvious synonyms count, but a broader category does not. The words are shuffled so the last drawings you made are not the first ones you have to guess."),
             Section(title: "Scoring",
                     body: "A correct guess is worth one point to the guesser and two to the person who drew the picture. Everybody makes fifteen guesses, and every drawing is shown to one other player. The ranking appears when the whole room has finished; from there you can look through the gallery of everybody's pictures."),
         ],
