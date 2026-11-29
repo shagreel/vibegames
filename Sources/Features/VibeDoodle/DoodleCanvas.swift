@@ -11,6 +11,15 @@ import UIKit
 final class DoodleCanvasController: ObservableObject {
     weak var canvas: PKCanvasView?
 
+    /// The last drawing PencilKit told us about.
+    ///
+    /// The canvas view can be detached and rebuilt by SwiftUI at a state
+    /// boundary. Reading only `canvas.drawing` at the end of a word would then
+    /// read a fresh, empty canvas and upload a blank picture even though the
+    /// player had drawn. This copy follows every change and is also restored
+    /// into a replacement canvas when one is attached.
+    private var latestDrawing = PKDrawing()
+
     @Published var isEnabled = false {
         didSet { canvas?.isUserInteractionEnabled = isEnabled }
     }
@@ -22,12 +31,26 @@ final class DoodleCanvasController: ObservableObject {
         return size
     }
 
+    func attach(_ canvas: PKCanvasView) {
+        self.canvas = canvas
+        canvas.drawing = latestDrawing
+        canvas.isUserInteractionEnabled = isEnabled
+    }
+
+    func drawingDidChange(_ drawing: PKDrawing) {
+        latestDrawing = drawing
+    }
+
     func clear() {
-        canvas?.drawing = PKDrawing()
+        latestDrawing = PKDrawing()
+        canvas?.drawing = latestDrawing
     }
 
     func capture() -> DoodleDrawing {
-        let drawing = canvas?.drawing ?? PKDrawing()
+        let current = canvas?.drawing ?? PKDrawing()
+        // Prefer the live canvas when it has strokes, but fall back to the last
+        // change we saw if the view has been rebuilt underneath us.
+        let drawing = current.strokes.isEmpty ? latestDrawing : current
         return DoodleDrawing(data: drawing.dataRepresentation(),
                              width: Double(size.width),
                              height: Double(size.height))
@@ -37,6 +60,22 @@ final class DoodleCanvasController: ObservableObject {
 /// The PencilKit canvas, with finger drawing allowed as well as a Pencil.
 struct DoodleCanvasView: UIViewRepresentable {
     @ObservedObject var controller: DoodleCanvasController
+
+    final class Coordinator: NSObject, PKCanvasViewDelegate {
+        let controller: DoodleCanvasController
+
+        init(controller: DoodleCanvasController) {
+            self.controller = controller
+        }
+
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            controller.drawingDidChange(canvasView.drawing)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
 
     func makeUIView(context: Context) -> PKCanvasView {
         let canvas = PKCanvasView()
@@ -50,7 +89,8 @@ struct DoodleCanvasView: UIViewRepresentable {
         canvas.isUserInteractionEnabled = controller.isEnabled
         canvas.accessibilityLabel = "Drawing canvas"
         canvas.accessibilityIdentifier = "doodle.canvas"
-        controller.canvas = canvas
+        canvas.delegate = context.coordinator
+        controller.attach(canvas)
         return canvas
     }
 

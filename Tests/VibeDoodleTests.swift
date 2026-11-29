@@ -1,4 +1,5 @@
 import PencilKit
+import UIKit
 import XCTest
 @testable import VibeGames
 
@@ -42,6 +43,36 @@ final class DoodleDrawingTests: XCTestCase {
                                   width: 300, height: 300)
         XCTAssertTrue(DoodleImage.isBlank(empty))
         XCTAssertTrue(DoodleImage.isBlank(DoodleDrawing(data: Data(), width: 300, height: 300)))
+    }
+
+    /// SwiftUI can detach and rebuild the PencilKit view between frames. The
+    /// controller keeps the last change so the drawing made on the old view is
+    /// still there — and still captured — after the new one is attached.
+    func testADrawingSurvivesTheCanvasBeingRebuilt() {
+        let controller = DoodleCanvasController()
+        let first = PKCanvasView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        controller.attach(first)
+
+        let point = PKStrokePoint(location: CGPoint(x: 20, y: 20),
+                                  timeOffset: 0,
+                                  size: CGSize(width: 5, height: 5),
+                                  opacity: 1,
+                                  force: 1,
+                                  azimuth: 0,
+                                  altitude: 0)
+        let path = PKStrokePath(controlPoints: [point], creationDate: Date())
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: path)
+        let drawing = PKDrawing(strokes: [stroke])
+
+        first.drawing = drawing
+        controller.drawingDidChange(drawing)
+
+        let second = PKCanvasView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        controller.attach(second)
+        XCTAssertEqual(second.drawing.strokes.count, 1,
+                       "a rebuilt canvas should get the drawing back")
+        XCTAssertFalse(DoodleImage.isBlank(controller.capture()),
+                       "and the capture should not read a fresh empty canvas")
     }
 }
 
