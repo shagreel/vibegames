@@ -682,6 +682,11 @@ final class VibeDoodleModel: ObservableObject {
                                                    text: text,
                                                    artist: current.artist)
                 self.localCompleted.insert(current.wordIndex)
+                // Clear the writing flag before the result becomes visible: the
+                // Next button appears with that result, and a Next tapped while
+                // the flag was still set would clear the screen without loading
+                // the next picture.
+                self.isSubmittingGuess = false
                 self.guessResult = DoodleGuessResult(
                     correct: correct,
                     word: word,
@@ -692,9 +697,9 @@ final class VibeDoodleModel: ObservableObject {
                 )
                 self.guessText = text
             } catch {
+                self.isSubmittingGuess = false
                 self.errorMessage = "Your guess could not be sent: \(error.localizedDescription)"
             }
-            self.isSubmittingGuess = false
         }
     }
 
