@@ -20,6 +20,11 @@ final class DoodleCanvasController: ObservableObject {
     /// into a replacement canvas when one is attached.
     private var latestDrawing = PKDrawing()
 
+    /// True between the PencilKit tool beginning and ending. A stroke that is
+    /// still under the finger is not in `drawing` yet, so the clock must not
+    /// freeze and read the canvas until the stroke has ended.
+    private(set) var isUsingTool = false
+
     @Published var isEnabled = false {
         didSet { canvas?.isUserInteractionEnabled = isEnabled }
     }
@@ -35,22 +40,38 @@ final class DoodleCanvasController: ObservableObject {
         self.canvas = canvas
         canvas.drawing = latestDrawing
         canvas.isUserInteractionEnabled = isEnabled
+        // A tool that was in use on the previous view cannot still be under
+        // the finger on this one.
+        isUsingTool = false
     }
 
     func drawingDidChange(_ drawing: PKDrawing) {
         latestDrawing = drawing
     }
 
+    func toolDidBegin() {
+        isUsingTool = true
+    }
+
+    func toolDidEnd(_ drawing: PKDrawing) {
+        isUsingTool = false
+        latestDrawing = drawing
+    }
+
     func clear() {
         latestDrawing = PKDrawing()
+        isUsingTool = false
         canvas?.drawing = latestDrawing
     }
 
     func capture() -> DoodleDrawing {
         let current = canvas?.drawing ?? PKDrawing()
-        // Prefer the live canvas when it has strokes, but fall back to the last
-        // change we saw if the view has been rebuilt underneath us.
-        let drawing = current.strokes.isEmpty ? latestDrawing : current
+        // Prefer whichever copy has more strokes: the live canvas normally has
+        // the latest committed stroke, while the controller copy is the one
+        // that survives a view rebuild.
+        let drawing = current.strokes.count >= latestDrawing.strokes.count
+            ? current
+            : latestDrawing
         return DoodleDrawing(data: drawing.dataRepresentation(),
                              width: Double(size.width),
                              height: Double(size.height))
@@ -70,6 +91,14 @@ struct DoodleCanvasView: UIViewRepresentable {
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             controller.drawingDidChange(canvasView.drawing)
+        }
+
+        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            controller.toolDidBegin()
+        }
+
+        func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+            controller.toolDidEnd(canvasView.drawing)
         }
     }
 

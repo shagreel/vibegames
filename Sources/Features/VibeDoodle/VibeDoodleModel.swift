@@ -81,6 +81,11 @@ final class VibeDoodleModel: ObservableObject {
     private var currentSeed: UInt32?
     private var drawingTask: Task<Void, Never>?
     private var drawingStartedAt: Date?
+    /// The server offset is sampled once when the drawing clock starts. Live
+    /// updates from Firebase can jitter by a few milliseconds, and a backward
+    /// step at a word boundary used to put the clock back into a word whose
+    /// canvas had just been locked.
+    private var drawingClockOffset: TimeInterval = 0
     private var uploadTasks: [Int: Task<Void, Never>] = [:]
     private var finishedWords: Set<Int> = []
     private var savedWords: Set<Int> = []
@@ -458,6 +463,7 @@ final class VibeDoodleModel: ObservableObject {
 
     private func startDrawingClock() {
         guard drawingTask == nil, phase == .drawing, !drawingFinished else { return }
+        drawingClockOffset = serverOffset
         drawingTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -498,15 +504,25 @@ final class VibeDoodleModel: ObservableObject {
 
     private func tickDrawing() {
         guard let start = snapshot.drawStartedAt, phase == .drawing else { return }
-        let elapsed = Date().addingTimeInterval(serverOffset).timeIntervalSince(start)
+        let elapsed = Date().addingTimeInterval(drawingClockOffset).timeIntervalSince(start)
 
         switch DoodleRules.moment(at: elapsed, drawSeconds: drawSeconds) {
         case .before:
             break
 
         case .drawing(let word, let remaining):
+            // If a frame was missed and the clock jumped straight to the next
+            // word, secure the old canvas before clearing it.
+            if let previous = activeWordIndex, previous != word,
+               !finishedWords.contains(previous) {
+                endWord(previous)
+            }
             if activeWordIndex != word {
                 beginWord(word)
+            } else if !canvas.isEnabled, !finishedWords.contains(word) {
+                // The clock can sit on the same word across the STOP boundary.
+                // Never leave the DRAW cue showing over a locked canvas.
+                canvas.isEnabled = true
             }
             isDrawingWindow = true
             breakRemaining = 0
@@ -514,12 +530,20 @@ final class VibeDoodleModel: ObservableObject {
             beepIfNeeded(remaining: remaining)
 
         case .pause(let word, let nextIn):
-            if isDrawingWindow || (activeWordIndex == word && !finishedWords.contains(word)) {
-                endWord(word)
-            }
             isDrawingWindow = false
             remaining = 0
             breakRemaining = max(1, Int(ceil(nextIn)))
+
+            guard activeWordIndex == word, !finishedWords.contains(word) else { break }
+
+            // The last stroke may still be under the finger when the clock
+            // reaches zero. Disabling the canvas at that instant discards it.
+            // Give the tool a short grace to end, and capture as soon as it
+            // does (or at a hard deadline before the next word).
+            let sinceDrawEnded = DoodleRules.pauseSeconds - nextIn
+            if (sinceDrawEnded >= 0.18 && !canvas.isUsingTool) || nextIn <= 0.12 {
+                endWord(word)
+            }
 
         case .finished:
             if let word = activeWordIndex, !finishedWords.contains(word) {
@@ -543,10 +567,15 @@ final class VibeDoodleModel: ObservableObject {
 
     private func endWord(_ word: Int) {
         isDrawingWindow = false
-        canvas.isEnabled = false
         guard !finishedWords.contains(word) else { return }
-        finishedWords.insert(word)
+
+        // Read the canvas *before* locking it. Disabling PencilKit first can
+        // finish or discard the stroke that is still under the finger; the
+        // small pause grace and the tool state make sure it has normally ended,
+        // but the read is the last chance to keep every stroke.
         let drawing = canvas.capture()
+        canvas.isEnabled = false
+        finishedWords.insert(word)
         capturedDrawings[word] = drawing
         upload(word: word, drawing: drawing)
     }
