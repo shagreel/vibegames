@@ -203,7 +203,7 @@ struct GameInstructions {
             Section(title: "Guessing",
                     body: "When everybody has finished drawing, the host starts the guessing phase. Every player sees fifteen pictures made by other people — one for each word, and never their own. Type the word you think the picture shows. The words are shuffled so the last drawings you made are not the first ones you have to guess."),
             Section(title: "Scoring",
-                    body: "A correct guess is worth one point to the guesser and one to the person who drew the picture. Everybody makes fifteen guesses, and every drawing is shown to one other player. The ranking appears when the whole room has finished."),
+                    body: "A correct guess is worth one point to the guesser and two to the person who drew the picture. Everybody makes fifteen guesses, and every drawing is shown to one other player. The ranking appears when the whole room has finished; from there you can look through the gallery of everybody's pictures."),
         ],
         bullets: [
             Bullet(lead: "3–5 seconds", text: "Per word, chosen by the host; four by default. The dings stay at 3, 2 and 1 seconds left."),

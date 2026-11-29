@@ -79,11 +79,13 @@ struct DoodleSnapshot: Equatable {
 
         if let raw = guesses as? [String: Any] {
             for (guesser, value) in raw {
-                guard let entries = value as? [String: Any] else { continue }
                 var byWord: [Int: DoodleGuess] = [:]
-                for (key, entry) in entries {
-                    guard let word = Int(key),
-                          let object = entry as? [String: Any],
+                // The word keys are 0...14. Once enough are present Firebase
+                // returns that node as an array with NSNull holes, just as it
+                // does for Vibe Pairings' takes. Casting only to a dictionary
+                // silently emptied every guess and made the final score 0.
+                for (word, entry) in Self.wordEntries(from: value) {
+                    guard let object = entry as? [String: Any],
                           let text = object["text"] as? String,
                           let artist = object["artist"] as? String else { continue }
                     let createdAt = (object["createdAt"] as? NSNumber)?.intValue ?? 0
@@ -92,6 +94,22 @@ struct DoodleSnapshot: Equatable {
                 self.guesses[guesser] = byWord
             }
         }
+    }
+
+    /// A node keyed by word index, in either shape Firebase can return it.
+    static func wordEntries(from value: Any?) -> [(Int, Any)] {
+        if let entries = value as? [String: Any] {
+            return entries.compactMap { key, entry in
+                guard let word = Int(key) else { return nil }
+                return (word, entry)
+            }
+        }
+        if let entries = value as? [Any] {
+            return entries.enumerated().compactMap { index, entry in
+                entry is NSNull ? nil : (index, entry)
+            }
+        }
+        return []
     }
 
     private static func date(from value: Any?) -> Date? {
@@ -356,6 +374,34 @@ final class DoodleService {
             "height": drawing.height,
             "updatedAt": Self.milliseconds(Date()),
         ])
+    }
+
+    /// Every drawing in the room, for the end-of-game gallery.
+    ///
+    /// This is the one read that wants the lot rather than one picture. The
+    /// gallery is opened after a round, so a single fetch is cheaper than a
+    /// hundred small ones.
+    func fetchAllDrawings(gameID: String) async throws -> [String: [Int: DoodleDrawing]] {
+        guard let reference = gameReference(gameID)?.child("drawings") else {
+            throw DoodleFailure.missingRoom
+        }
+        let snapshot = try await reference.getData()
+        guard let players = snapshot.value as? [String: Any] else { return [:] }
+
+        var result: [String: [Int: DoodleDrawing]] = [:]
+        for (artist, value) in players {
+            var byWord: [Int: DoodleDrawing] = [:]
+            for (word, entry) in DoodleSnapshot.wordEntries(from: value) {
+                guard let object = entry as? [String: Any],
+                      let encoded = object["data"] as? String,
+                      let data = Data(base64Encoded: encoded) else { continue }
+                let width = (object["width"] as? NSNumber)?.doubleValue ?? 300
+                let height = (object["height"] as? NSNumber)?.doubleValue ?? 300
+                byWord[word] = DoodleDrawing(data: data, width: width, height: height)
+            }
+            result[artist] = byWord
+        }
+        return result
     }
 
     func fetchDrawing(gameID: String, artist: String, wordIndex: Int) async throws -> DoodleDrawing {

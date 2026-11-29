@@ -156,4 +156,25 @@ enum DoodleImage {
                 .draw(in: CGRect(origin: .zero, size: size))
         }
     }
+
+    /// A small version for the post-game gallery, where there may be a hundred
+    /// pictures on screen at once and full-size renders would be wasteful.
+    static func thumbnail(_ drawing: DoodleDrawing, maxDimension: CGFloat = 320) -> UIImage? {
+        guard let pencil = try? PKDrawing(data: drawing.data) else { return nil }
+        let width = max(CGFloat(drawing.width), 1)
+        let height = max(CGFloat(drawing.height), 1)
+        let original = CGSize(width: width, height: height)
+        let scale = min(1, maxDimension / max(width, height))
+        let target = CGSize(width: max(1, width * scale), height: max(1, height * scale))
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: target, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: target))
+            pencil.image(from: CGRect(origin: .zero, size: original), scale: 1)
+                .draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
 }

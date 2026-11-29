@@ -10,6 +10,7 @@ struct VibeDoodleView: View {
     @State private var joinCode = ""
     @State private var showingNamePrompt = false
     @State private var showingSettings = false
+    @State private var showingGallery = false
     @State private var pendingAction: (() -> Void)?
 
     var body: some View {
@@ -39,6 +40,9 @@ struct VibeDoodleView: View {
             VibeDoodleSettingsView(model: model)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingGallery) {
+            DoodleGalleryView(model: model)
         }
         .task {
             AppAnalytics.screen(.doodle)
@@ -639,7 +643,9 @@ struct VibeDoodleView: View {
 
             Text("Drawn by \(result.artistName). "
                  + (result.correct
-                    ? (result.artistIsMe ? "You get a point." : "You both get a point.")
+                    ? (result.artistIsMe
+                       ? "You get a point."
+                       : "You get a point; \(result.artistName) gets two for the drawing.")
                     : (result.artistIsMe
                        ? "No point this time."
                        : "No point this time — but the picture was theirs.")))
@@ -723,6 +729,23 @@ struct VibeDoodleView: View {
 
                     resultHeading
                     resultsCard
+
+                    Button {
+                        showingGallery = true
+                    } label: {
+                        Label("Look at the drawings",
+                              systemImage: "photo.on.rectangle.angled")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(VibeTheme.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(VibeTheme.surfaceStrong)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("doodle.gallery.open")
 
                     if model.isHost {
                         Button {

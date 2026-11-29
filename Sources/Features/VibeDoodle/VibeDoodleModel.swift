@@ -9,6 +9,20 @@ struct DoodleCurrentGuess: Equatable {
     let artist: String
 }
 
+/// One drawing in the end-of-game gallery.
+struct DoodleGalleryItem: Identifiable {
+    let id: String
+    let wordIndex: Int
+    let word: String
+    let artistID: String
+    let artistName: String
+    let guesserID: String
+    let guesserName: String
+    let guess: String
+    let correct: Bool
+    let image: UIImage?
+}
+
 /// What happened when a guess was sent.
 struct DoodleGuessResult: Equatable {
     let correct: Bool
@@ -64,6 +78,9 @@ final class VibeDoodleModel: ObservableObject {
     @Published private(set) var resultsReady = false
     @Published private(set) var isRestarting = false
     @Published private(set) var isSettingDrawTime = false
+    @Published private(set) var galleryItems: [DoodleGalleryItem] = []
+    @Published private(set) var isLoadingGallery = false
+    @Published private(set) var galleryError: String?
 
     @Published var errorMessage: String?
 
@@ -303,6 +320,48 @@ final class VibeDoodleModel: ObservableObject {
         }
     }
 
+    /// Fetches every drawing once the round is over and pairs it with the
+    /// person it was dealt to and the guess they made.
+    func loadGallery() async {
+        guard !isLoadingGallery, galleryItems.isEmpty,
+              resultsReady, let plan, let gameID = sharedGameID else { return }
+
+        isLoadingGallery = true
+        galleryError = nil
+        do {
+            let drawings = try await service.fetchAllDrawings(gameID: gameID)
+            var items: [DoodleGalleryItem] = []
+            let namedPlayers = plan.players.sorted {
+                (snapshot.name(of: $0) ?? $0).localizedCaseInsensitiveCompare(snapshot.name(of: $1) ?? $1) == .orderedAscending
+            }
+
+            for word in plan.order {
+                for guesser in namedPlayers {
+                    guard let artist = plan.artists[word]?[guesser] else { continue }
+                    let guess = snapshot.guesses[guesser]?[word]?.text ?? ""
+                    let correct = !guess.isEmpty && DoodleWords.matches(guess, words[word])
+                    let drawing = drawings[artist]?[word]
+                    items.append(DoodleGalleryItem(
+                        id: "\(artist)-\(word)",
+                        wordIndex: word,
+                        word: words[word],
+                        artistID: artist,
+                        artistName: snapshot.name(of: artist) ?? artist,
+                        guesserID: guesser,
+                        guesserName: snapshot.name(of: guesser) ?? guesser,
+                        guess: guess,
+                        correct: correct,
+                        image: drawing.flatMap { DoodleImage.thumbnail($0) }
+                    ))
+                }
+            }
+            galleryItems = items
+        } catch {
+            galleryError = error.localizedDescription
+        }
+        isLoadingGallery = false
+    }
+
     /// The host starts another round with the same room and the same people.
     func playAgain() async {
         guard isHost, phase == .guessing, resultsReady,
@@ -373,6 +432,9 @@ final class VibeDoodleModel: ObservableObject {
         plan = nil
         results = []
         resultsReady = false
+        galleryItems = []
+        galleryError = nil
+        isLoadingGallery = false
         errorMessage = nil
         isRestarting = false
         isSettingDrawTime = false
@@ -776,7 +838,7 @@ final class VibeDoodleModel: ObservableObject {
                     artistName: artistName,
                     artistIsMe: artistIsMe,
                     guesserPoint: correct ? 1 : 0,
-                    artistPoint: correct && !artistIsMe ? 1 : 0
+                    artistPoint: correct && !artistIsMe ? 2 : 0
                 )
                 self.guessText = text
             } catch {

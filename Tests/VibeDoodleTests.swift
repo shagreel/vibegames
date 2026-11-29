@@ -116,6 +116,21 @@ final class DoodleTimelineTests: XCTestCase {
 
 final class DoodleSettingsTests: XCTestCase {
 
+    func testGuessesAreReadWhenFirebaseReturnsTheWordNodeAsAnArray() {
+        let entries: [Any] = [
+            ["text": "guitar", "artist": "bbbb2222", "createdAt": 1],
+            NSNull(),
+            ["text": "tree", "artist": "bbbb2222", "createdAt": 2],
+        ]
+        let snapshot = DoodleSnapshot(meta: ["seed": 1],
+                                      players: ["aaaa1111": ["name": "Alex"]],
+                                      done: nil,
+                                      guesses: ["aaaa1111": entries])
+        XCTAssertEqual(snapshot.guesses["aaaa1111"]?.count, 2)
+        XCTAssertEqual(snapshot.guesses["aaaa1111"]?[0]?.text, "guitar")
+        XCTAssertEqual(snapshot.guesses["aaaa1111"]?[2]?.text, "tree")
+    }
+
     func testTheRoomCarriesItsDrawTimeInTheSnapshot() {
         let set = DoodleSnapshot(meta: ["seed": 1, "drawSeconds": 3],
                                  players: nil, done: nil, guesses: nil)
@@ -238,12 +253,41 @@ final class DoodleScoringTests: XCTestCase {
         XCTAssertEqual(alex.guesses, DoodleRules.wordCount)
         XCTAssertEqual(alex.total, DoodleRules.wordCount)
 
-        // Every artist Alex understood got the same point Alex did, however
-        // many of their drawings Alex happened to see.
+        // Every artist Alex understood gets two points for each drawing,
+        // however many of their drawings Alex happened to see.
         let expected = Dictionary(grouping: plan.sequence(for: player), by: \.artist)
-            .mapValues(\.count)
-        for (artist, count) in expected {
-            XCTAssertEqual(table.first { $0.playerID == artist }?.artistPoints, count)
+            .mapValues { $0.count * 2 }
+        for (artist, points) in expected {
+            XCTAssertEqual(table.first { $0.playerID == artist }?.artistPoints, points)
+        }
+    }
+
+    /// Firebase returns a complete word node as an array with NSNull holes.
+    /// Reading only dictionaries emptied every guess and the final score was 0.
+    func testGuessesDeliveredAsAnArrayStillScore() {
+        let plan = plan()
+        let player = "aaaa1111"
+        var entries: [Any] = Array(repeating: NSNull(), count: DoodleRules.wordCount)
+
+        for (word, artist) in plan.sequence(for: player) {
+            entries[word] = ["text": plan.words[word], "artist": artist, "createdAt": 1]
+        }
+
+        let snapshot = DoodleSnapshot(meta: ["seed": 123],
+                                      players: nil,
+                                      done: nil,
+                                      guesses: [player: entries])
+        XCTAssertEqual(snapshot.guesses[player]?.count, DoodleRules.wordCount)
+
+        let table = DoodleScoring.standings(plan: plan,
+                                            guesses: snapshot.guesses,
+                                            names: ["aaaa1111": "Alex"],
+                                            me: player)
+        XCTAssertEqual(table.first { $0.playerID == player }?.guesses, DoodleRules.wordCount)
+        let expected = Dictionary(grouping: plan.sequence(for: player), by: \.artist)
+            .mapValues { $0.count * 2 }
+        for (artist, points) in expected {
+            XCTAssertEqual(table.first { $0.playerID == artist }?.artistPoints, points)
         }
     }
 
@@ -280,17 +324,19 @@ final class DoodleScoringTests: XCTestCase {
         let empty = DoodleScoring.standings(plan: plan, guesses: [:], names: names, me: nil)
         XCTAssertTrue(empty.allSatisfy { $0.rank == 1 }, "an empty game is a three-way tie")
 
-        // Give Alex a point from one correct guess; the artist (not Alex) gets
-        // the other, so the two of them lead.
+        // Give Alex one correct guess: Alex gets 1, the artist gets 2, so the
+        // artist is alone at the top.
         let sequence = plan.sequence(for: "aaaa1111")
         let correct = sequence[0]
         let guesses = ["aaaa1111": [correct.word: DoodleGuess(text: plan.words[correct.word],
                                                               artist: correct.artist,
                                                               createdAt: 0)]]
         let table = DoodleScoring.standings(plan: plan, guesses: guesses, names: names, me: nil)
-        XCTAssertEqual(table.first?.total, 1)
-        XCTAssertEqual(table.filter { $0.total == 1 }.count, 2)
-        XCTAssertEqual(table.filter { $0.rank == 1 }.count, 2)
+        XCTAssertEqual(table.first?.total, 2)
+        XCTAssertEqual(table.first?.artistPoints, 2)
+        XCTAssertEqual(table.first?.playerID, correct.artist)
+        XCTAssertEqual(table.first { $0.playerID == "aaaa1111" }?.total, 1)
+        XCTAssertEqual(table.filter { $0.rank == 1 }.count, 1)
     }
 }
 
