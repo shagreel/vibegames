@@ -21,7 +21,7 @@ cannot be played by a reviewer with one device. Vibe Doodle can.
 | **Icon** | Rendered by `Tools/make_icon.swift`; there is a test that it is square, opaque and present |
 | **Widget** | First Player widget extension, with its own privacy manifest; no separate listing metadata |
 | **Screenshots** | `python3 Tools/appstore_shots.py "iPhone 17 Pro" iphone-6.3` and `… "iPad Pro 13-inch (M5)" ipad-13` |
-| **Version** | 1.1.0 (build 8), in `project.yml` |
+| **Version** | 1.1.0 (build 10), in `project.yml` |
 | **Devices** | iPhone **and** iPad (`TARGETED_DEVICE_FAMILY: "1,2"`), which is why an iPad screenshot set is required |
 | **Firebase configuration** | The Release archive is checked for `GoogleService-Info.plist` — without it the app builds, launches, plays solo and has no multiplayer at all |
 | **No in-app purchases** | Nothing to buy, no tip jar and no StoreKit configuration in the app; the product page carries no purchase |
@@ -106,9 +106,10 @@ word and has to get their team to say it without saying it. Get it right and a
 new word passes to somebody on the other team. The other team can see the word,
 and has one enormous red BUZZ button.
 
-VIBE DOODLE — Fifteen words, five seconds each.
-The whole room draws the same words at the same time. When the clock starts
-you have five seconds to get the word down, a beep counts you down, then the
+VIBE DOODLE — Fifteen words, three to five seconds each.
+The whole room draws the same words at the same time. The host sets the draw
+time to three, four or five seconds — four by default. When the clock starts
+you have that long to get the word down, beeps count you down, then the
 canvas locks and clears for the next one. When every drawing is in, the host
 starts the guessing: everybody gets fifteen pictures made by other people and
 has to type the word they remember. Get it right and both the guesser and the
@@ -153,8 +154,10 @@ it is the one field in this file I cannot fill in.*
 **What's new** (release notes for 1.1.0):
 
 ```
-Vibe Doodle is here: draw fifteen words against a five-second clock, then guess
-the pictures — on your own or with the room. Vibe Pairings keeps its table when
+Vibe Doodle is here: draw fifteen words against a three-to-five-second clock,
+then guess the pictures — on your own or with the room, play another round with
+the same group from the ranking, and let the host choose 3, 4 or 5 seconds per
+word. Vibe Pairings keeps its table when
 a round gets busy, the dice no longer show the previous roll after a quick
 second shake, First Player is a widget, and feedback sends reliably even when
 the connection drops.

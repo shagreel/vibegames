@@ -28,6 +28,21 @@ final class VibeDoodleUITests: XCTestCase {
         let code = app.descendants(matching: .any)["doodle.code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: backendTimeout),
                       "creating a room should show its code")
+        guard let room = RoomSetup.code(from: code.label) else {
+            return XCTFail("Could not read the room code from \(code.label)")
+        }
+
+        let four = app.buttons["doodle.drawSeconds.4"]
+        XCTAssertTrue(four.waitForExistence(timeout: 10))
+        XCTAssertTrue(four.isSelected, "four seconds is the default")
+
+        let three = app.buttons["doodle.drawSeconds.3"]
+        three.tap()
+        let saved = RoomSetup.waitFor(path: "doodle/\(room)/meta/drawSeconds") {
+            ($0 as? NSNumber)?.intValue == 3
+        }
+        XCTAssertEqual((saved as? NSNumber)?.intValue, 3,
+                       "the host's draw-time choice should reach the room")
 
         let players = app.descendants(matching: .any)["doodle.players"].firstMatch
         XCTAssertTrue(players.waitForExistence(timeout: backendTimeout))

@@ -62,6 +62,8 @@ final class VibeDoodleModel: ObservableObject {
     @Published private(set) var isSubmittingGuess = false
     @Published private(set) var results: [DoodleStanding] = []
     @Published private(set) var resultsReady = false
+    @Published private(set) var isRestarting = false
+    @Published private(set) var isSettingDrawTime = false
 
     @Published var errorMessage: String?
 
@@ -106,6 +108,8 @@ final class VibeDoodleModel: ObservableObject {
     }
 
     var phase: DoodlePhase { snapshot.phase }
+
+    var drawSeconds: Int { snapshot.drawSeconds }
 
     var myShortID: String? {
         guard let gameID = sharedGameID else { return nil }
@@ -253,6 +257,20 @@ final class VibeDoodleModel: ObservableObject {
         }
     }
 
+    func setDrawSeconds(_ seconds: Int) async {
+        guard isHost, phase == .lobby, DoodleRules.allowedDrawSeconds.contains(seconds),
+              !isSettingDrawTime, let gameID = sharedGameID else { return }
+
+        isSettingDrawTime = true
+        do {
+            try await service.setDrawSeconds(gameID: gameID, seconds: seconds)
+        } catch {
+            FirebaseBootstrapper.record(error, during: "Could not change the Vibe Doodle draw time")
+            errorMessage = "Could not change the draw time: \(error.localizedDescription)"
+        }
+        isSettingDrawTime = false
+    }
+
     func startDrawing() async {
         guard canStartDrawing, let gameID = sharedGameID else { return }
         do {
@@ -273,6 +291,25 @@ final class VibeDoodleModel: ObservableObject {
         } catch {
             FirebaseBootstrapper.record(error, during: "Could not start Vibe Doodle guessing")
             errorMessage = "Could not start guessing: \(error.localizedDescription)"
+        }
+    }
+
+    /// The host starts another round with the same room and the same people.
+    func playAgain() async {
+        guard isHost, phase == .guessing, resultsReady,
+              !isRestarting, let gameID = sharedGameID else { return }
+
+        var seed = SudokuGenerator.randomSeed()
+        if seed == currentSeed { seed &+= 1 }
+
+        isRestarting = true
+        do {
+            try await service.playAgain(gameID: gameID, seed: seed)
+            isRestarting = false
+        } catch {
+            isRestarting = false
+            FirebaseBootstrapper.record(error, during: "Could not restart Vibe Doodle")
+            errorMessage = "Could not start another round: \(error.localizedDescription)"
         }
     }
 
@@ -317,10 +354,19 @@ final class VibeDoodleModel: ObservableObject {
 
     private func prepareSession() {
         snapshot = DoodleSnapshot()
+        errorMessage = nil
+        resetRound()
+    }
+
+    /// Puts this device back to the start of a round, keeping the room and the
+    /// roster. Used when the host starts another game with the same group.
+    private func resetRound() {
         plan = nil
         results = []
         resultsReady = false
         errorMessage = nil
+        isRestarting = false
+        isSettingDrawTime = false
         didLogStart = false
         didLogFinish = false
         didMarkGuessingDone = false
@@ -328,6 +374,9 @@ final class VibeDoodleModel: ObservableObject {
         savedCount = 0
         currentGuess = nil
         currentImage = nil
+        currentDrawingIsBlank = false
+        isLoadingDrawing = false
+        isSubmittingGuess = false
         guessResult = nil
         guessText = ""
         resetDrawing()
@@ -354,6 +403,7 @@ final class VibeDoodleModel: ObservableObject {
         if let seed = newSnapshot.seed, seed != currentSeed {
             currentSeed = seed
             words = DoodleWords.draw(seed: seed)
+            resetRound()
         }
 
         switch newSnapshot.phase {
@@ -446,7 +496,7 @@ final class VibeDoodleModel: ObservableObject {
         guard let start = snapshot.drawStartedAt, phase == .drawing else { return }
         let elapsed = Date().addingTimeInterval(serverOffset).timeIntervalSince(start)
 
-        switch DoodleRules.moment(at: elapsed) {
+        switch DoodleRules.moment(at: elapsed, drawSeconds: drawSeconds) {
         case .before:
             break
 
@@ -745,6 +795,6 @@ final class VibeDoodleModel: ObservableObject {
                                 mode: .shared,
                                 outcome: .completed,
                                 score: myStanding?.total ?? 0,
-                                seconds: Int(DoodleRules.totalSeconds))
+                                seconds: Int(DoodleRules.totalSeconds(drawSeconds)))
     }
 }

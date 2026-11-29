@@ -78,22 +78,55 @@ final class DoodleDrawingTests: XCTestCase {
 
 final class DoodleTimelineTests: XCTestCase {
 
-    func testTheClockHasFiveSecondsLiveAndOneSecondLocked() {
-        XCTAssertEqual(DoodleRules.totalSeconds, 90)
-        XCTAssertEqual(DoodleTimelineTests.moment(-1), .before)
-        XCTAssertEqual(DoodleRules.moment(at: 0), .drawing(word: 0, remaining: 5))
-        XCTAssertEqual(DoodleRules.moment(at: 4.5), .drawing(word: 0, remaining: 0.5))
-        XCTAssertEqual(DoodleRules.moment(at: 5), .pause(word: 0, nextIn: 1))
-        XCTAssertEqual(DoodleRules.moment(at: 5.5), .pause(word: 0, nextIn: 0.5))
-        XCTAssertEqual(DoodleRules.moment(at: 6), .drawing(word: 1, remaining: 5))
-        XCTAssertEqual(DoodleRules.moment(at: 89.5), .pause(word: 14, nextIn: 0.5))
-        XCTAssertEqual(DoodleRules.moment(at: 90), .finished)
+    func testTheDefaultIsFourSecondsLiveAndOneSecondLocked() {
+        XCTAssertEqual(DoodleRules.defaultDrawSeconds, 4)
+        XCTAssertEqual(DoodleRules.totalSeconds(4), 75)
+        XCTAssertEqual(DoodleRules.moment(at: 0), .drawing(word: 0, remaining: 4))
+        XCTAssertEqual(DoodleRules.moment(at: 3.5), .drawing(word: 0, remaining: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 4), .pause(word: 0, nextIn: 1))
+        XCTAssertEqual(DoodleRules.moment(at: 4.5), .pause(word: 0, nextIn: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 5), .drawing(word: 1, remaining: 4))
+        XCTAssertEqual(DoodleRules.moment(at: 74.5), .pause(word: 14, nextIn: 0.5))
+        XCTAssertEqual(DoodleRules.moment(at: 75), .finished)
         XCTAssertEqual(DoodleRules.moment(at: 900), .finished)
     }
 
-    /// A tiny helper so the one `.before` case reads like the rest.
-    private static func moment(_ elapsed: TimeInterval) -> DoodleMoment {
-        DoodleRules.moment(at: elapsed)
+    func testThreeAndFiveSecondWindows() {
+        XCTAssertEqual(DoodleRules.moment(at: 0, drawSeconds: 3),
+                       .drawing(word: 0, remaining: 3))
+        XCTAssertEqual(DoodleRules.moment(at: 3, drawSeconds: 3),
+                       .pause(word: 0, nextIn: 1))
+        XCTAssertEqual(DoodleRules.moment(at: 4, drawSeconds: 3),
+                       .drawing(word: 1, remaining: 3))
+        XCTAssertEqual(DoodleRules.totalSeconds(3), 60)
+
+        XCTAssertEqual(DoodleRules.moment(at: 5, drawSeconds: 5),
+                       .pause(word: 0, nextIn: 1))
+        XCTAssertEqual(DoodleRules.moment(at: 6, drawSeconds: 5),
+                       .drawing(word: 1, remaining: 5))
+        XCTAssertEqual(DoodleRules.totalSeconds(5), 90)
+    }
+
+    func testAnUnknownDurationFallsBackToFour() {
+        XCTAssertEqual(DoodleRules.sanitisedDrawSeconds(1), 4)
+        XCTAssertEqual(DoodleRules.sanitisedDrawSeconds(6), 4)
+        XCTAssertEqual(DoodleRules.sanitisedDrawSeconds(3), 3)
+    }
+}
+
+final class DoodleSettingsTests: XCTestCase {
+
+    func testTheRoomCarriesItsDrawTimeInTheSnapshot() {
+        let set = DoodleSnapshot(meta: ["seed": 1, "drawSeconds": 3],
+                                 players: nil, done: nil, guesses: nil)
+        XCTAssertEqual(set.drawSeconds, 3)
+
+        let missing = DoodleSnapshot(meta: ["seed": 1], players: nil, done: nil, guesses: nil)
+        XCTAssertEqual(missing.drawSeconds, 4, "older rooms default to four seconds")
+
+        let nonsense = DoodleSnapshot(meta: ["seed": 1, "drawSeconds": 99],
+                                      players: nil, done: nil, guesses: nil)
+        XCTAssertEqual(nonsense.drawSeconds, 4)
     }
 }
 

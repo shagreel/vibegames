@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Vibe Doodle: fifteen words drawn against a five-second clock, then dealt out
+/// Vibe Doodle: fifteen words drawn against a short clock, then dealt out
 /// to the room to remember.
 struct VibeDoodleView: View {
     @Environment(\.dismiss) private var dismiss
@@ -56,7 +56,7 @@ struct VibeDoodleView: View {
         ScrollView {
             VStack(spacing: 18) {
                 header(title: "VIBE DOODLE",
-                       subtitle: "Fifteen words. Five seconds each. Then the guessing starts.")
+                       subtitle: "Fifteen words. Draw fast, then guess the room's pictures.")
 
                 if let warning = model.backendUnavailableMessage {
                     banner(warning, symbol: "wifi.slash", tint: VibeTheme.warn)
@@ -184,6 +184,7 @@ struct VibeDoodleView: View {
                                   hint: "Everyone opens Vibe Doodle and joins with this code.")
 
                     playersCard
+                    drawTimeCard
 
                     if model.isHost {
                         Button {
@@ -220,6 +221,67 @@ struct VibeDoodleView: View {
                 .padding(20)
             }
         }
+    }
+
+    private var drawTimeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("DRAW TIME")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .kerning(1.5)
+                    .foregroundStyle(VibeTheme.tertiaryText)
+                Spacer(minLength: 0)
+                Text("Per word")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(VibeTheme.tertiaryText)
+            }
+
+            HStack(spacing: 8) {
+                ForEach(DoodleRules.allowedDrawSeconds, id: \.self) { seconds in
+                    let selected = model.drawSeconds == seconds
+                    Button {
+                        Task { await model.setDrawSeconds(seconds) }
+                    } label: {
+                        Text("\(seconds)s")
+                            .font(.system(size: 17, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? .white : VibeTheme.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(selected
+                                          ? AnyShapeStyle(VibeTheme.vibeDoodle)
+                                          : AnyShapeStyle(VibeTheme.surfaceStrong))
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!model.isHost || model.isSettingDrawTime)
+                    .accessibilityIdentifier("doodle.drawSeconds.\(seconds)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+
+            Text(model.isHost
+                 ? "The canvas is live for this long, then locks for a one-second STOP pause. The three countdown dings stay at 3, 2 and 1 seconds left."
+                 : "The host has set each word to draw for \(model.drawSeconds) seconds, with a one-second STOP pause between words.")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(VibeTheme.tertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("doodle.drawTimeHint")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(VibeTheme.surface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(VibeTheme.hairline, lineWidth: 1)
+                }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doodle.drawTime")
     }
 
     private var playersCard: some View {
@@ -717,8 +779,39 @@ struct VibeDoodleView: View {
 
             ScrollView {
                 VStack(spacing: 16) {
+                    if let error = model.errorMessage {
+                        banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
+                    }
+
                     resultHeading
                     resultsCard
+
+                    if model.isHost {
+                        Button {
+                            Task { await model.playAgain() }
+                        } label: {
+                            Label(model.isRestarting ? "Starting…" : "Play again",
+                                  systemImage: "arrow.clockwise")
+                                .font(.system(size: 17, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 54)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .fill(VibeTheme.vibeDoodle)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.isRestarting)
+                        .accessibilityIdentifier("doodle.playAgain")
+                    } else {
+                        Text("Waiting for the host to start another round with the same group…")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(VibeTheme.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("doodle.waitingForRematch")
+                    }
+
                     Button {
                         model.leaveGame()
                         dismiss()
@@ -754,7 +847,7 @@ struct VibeDoodleView: View {
                 .foregroundStyle(VibeTheme.primaryText)
                 .multilineTextAlignment(.center)
 
-            Text("\(model.players.count) players · \(DoodleRules.wordCount) words · 5 seconds each")
+            Text("\(model.players.count) players · \(DoodleRules.wordCount) words · \(model.drawSeconds) seconds each")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(VibeTheme.tertiaryText)
                 .multilineTextAlignment(.center)

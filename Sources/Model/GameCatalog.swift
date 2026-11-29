@@ -76,7 +76,7 @@ struct GameEntry: Identifiable {
             id: "vibe-doodle",
             route: .vibeDoodle,
             title: "Vibe Doodle",
-            tagline: "Fifteen words. Five seconds each. Then guess the drawings.",
+            tagline: "Fifteen words. Three, four or five seconds each. Then guess the drawings.",
             symbol: "pencil.tip.crop.circle",
             gradient: VibeTheme.vibeDoodle
         )

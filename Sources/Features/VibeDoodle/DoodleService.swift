@@ -21,6 +21,7 @@ struct DoodleSnapshot: Equatable {
     var creator: String?
     var host: String?
     var phase: DoodlePhase = .lobby
+    var drawSeconds: Int = DoodleRules.defaultDrawSeconds
     var drawStartedAt: Date?
     var guessStartedAt: Date?
     var guessers: [String] = []
@@ -48,6 +49,9 @@ struct DoodleSnapshot: Equatable {
                 if value <= UInt64(UInt32.max) { seed = UInt32(value) }
             }
             phase = DoodlePhase(raw: object["phase"] as? String)
+            if let rawDrawSeconds = (object["drawSeconds"] as? NSNumber)?.intValue {
+                drawSeconds = DoodleRules.sanitisedDrawSeconds(rawDrawSeconds)
+            }
             drawStartedAt = Self.date(from: object["drawStartedAt"])
             guessStartedAt = Self.date(from: object["guessStartedAt"])
 
@@ -212,8 +216,8 @@ final class DoodleService {
     /// The server clock, in seconds relative to this phone's clock.
     ///
     /// Every drawing word starts and stops at the same moment for everybody, so
-    /// the five-second windows are measured against the database's clock rather
-    /// than the phone's. A wrong phone clock would otherwise start a word late.
+    /// the drawing windows are measured against the database's clock rather than
+    /// the phone's. A wrong phone clock would otherwise start a word late.
     func observeServerOffset(_ onChange: @escaping (TimeInterval) -> Void) -> DatabaseHandle? {
         guard let database else { return nil }
         let offset = database.reference(withPath: ".info/serverTimeOffset")
@@ -245,6 +249,7 @@ final class DoodleService {
             "host": short,
             "createdAt": Self.milliseconds(Date()),
             "phase": DoodlePhase.lobby.rawValue,
+            "drawSeconds": DoodleRules.defaultDrawSeconds,
         ])
         try await markPresent(gameID: gameID, playerID: playerID, name: creatorName)
     }
@@ -293,6 +298,12 @@ final class DoodleService {
 
     // MARK: - Phase changes
 
+    func setDrawSeconds(gameID: String, seconds: Int) async throws {
+        guard let reference = gameReference(gameID) else { return }
+        guard DoodleRules.allowedDrawSeconds.contains(seconds) else { return }
+        try await reference.child("meta/drawSeconds").setValue(seconds)
+    }
+
     func startDrawing(gameID: String) async throws {
         guard let reference = gameReference(gameID) else { return }
         try await reference.updateChildValues([
@@ -307,6 +318,23 @@ final class DoodleService {
             "meta/phase": DoodlePhase.guessing.rawValue,
             "meta/guessStartedAt": ServerValue.timestamp(),
             "meta/guessers": guessers.sorted().joined(separator: ","),
+        ])
+    }
+
+    /// Clears the finished round and puts the same room back in its lobby with a
+    /// fresh set of words. One multi-path write, so nobody sees a half-cleared
+    /// room while the players are still on the ranking.
+    func playAgain(gameID: String, seed: UInt32) async throws {
+        guard let reference = gameReference(gameID) else { return }
+        try await reference.updateChildValues([
+            "meta/seed": Int(seed),
+            "meta/phase": DoodlePhase.lobby.rawValue,
+            "meta/drawStartedAt": 0,
+            "meta/guessStartedAt": 0,
+            "meta/guessers": "",
+            "drawings": NSNull(),
+            "guesses": NSNull(),
+            "done": NSNull(),
         ])
     }
 

@@ -4,7 +4,7 @@ import UIKit
 
 /// The one canvas in a drawing round.
 ///
-/// The model owns this rather than the view because the five-second clock, not
+/// The model owns this rather than the view because the drawing clock, not
 /// the view, decides when a word is over: at the boundary it reads the drawing
 /// straight out of the canvas and starts the next word.
 @MainActor

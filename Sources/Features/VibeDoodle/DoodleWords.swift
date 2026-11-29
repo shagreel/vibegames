@@ -2,7 +2,7 @@ import Foundation
 
 /// The words Vibe Doodle asks people to draw.
 ///
-/// Simple nouns and a few actions, chosen so that a five-second sketch can
+/// Simple nouns and a few actions, chosen so that a short sketch can
 /// communicate one: a shape, an animal, a thing on a table. Nothing abstract,
 /// nothing that needs a caption, and nothing longer than a short phrase.
 ///
@@ -50,7 +50,7 @@ enum DoodleWords {
     /// Fifteen words, in the order everybody draws them.
     ///
     /// One seed, one order: every device in the room must draw the same words in
-    /// the same five-second slots, or the drawings being guessed later would not
+    /// the same drawing slots, or the drawings being guessed later would not
     /// line up with the answers.
     static func draw(seed: UInt32, count: Int = DoodleRules.wordCount) -> [String] {
         guard count > 0 else { return [] }
@@ -77,15 +77,28 @@ enum DoodleWords {
 
 /// The clock of one drawing round.
 ///
-/// Five seconds with the canvas live, then one second with it locked, then the
-/// next word. Pure arithmetic so the boundaries can be tested without waiting
-/// ninety seconds.
+/// A drawing window of three, four or five seconds, then one second with the
+/// canvas locked, then the next word. Four seconds is the default. Pure
+/// arithmetic so the boundaries can be tested without waiting a whole round.
 enum DoodleRules {
     static let wordCount = 15
-    static let drawSeconds: TimeInterval = 5
+    static let defaultDrawSeconds = 4
+    static let allowedDrawSeconds = [3, 4, 5]
     static let pauseSeconds: TimeInterval = 1
-    static let cycleSeconds = drawSeconds + pauseSeconds
-    static let totalSeconds = cycleSeconds * Double(wordCount)
+
+    /// A stored value the app does not recognise falls back to the default
+    /// rather than producing a clock with no sensible window.
+    static func sanitisedDrawSeconds(_ seconds: Int) -> Int {
+        allowedDrawSeconds.contains(seconds) ? seconds : defaultDrawSeconds
+    }
+
+    static func cycleSeconds(_ drawSeconds: Int) -> TimeInterval {
+        Double(sanitisedDrawSeconds(drawSeconds)) + pauseSeconds
+    }
+
+    static func totalSeconds(_ drawSeconds: Int) -> TimeInterval {
+        cycleSeconds(drawSeconds) * Double(wordCount)
+    }
 }
 
 /// Where the drawing clock is at a moment.
@@ -97,17 +110,21 @@ enum DoodleMoment: Equatable {
 }
 
 extension DoodleRules {
-    static func moment(at elapsed: TimeInterval) -> DoodleMoment {
-        guard elapsed >= 0 else { return .before }
-        guard elapsed < totalSeconds else { return .finished }
+    static func moment(at elapsed: TimeInterval,
+                       drawSeconds: Int = defaultDrawSeconds) -> DoodleMoment {
+        let drawSeconds = TimeInterval(sanitisedDrawSeconds(drawSeconds))
+        let cycle = cycleSeconds(Int(drawSeconds))
 
-        let word = min(wordCount - 1, Int(elapsed / cycleSeconds))
-        let within = elapsed - Double(word) * cycleSeconds
+        guard elapsed >= 0 else { return .before }
+        guard elapsed < totalSeconds(Int(drawSeconds)) else { return .finished }
+
+        let word = min(wordCount - 1, Int(elapsed / cycle))
+        let within = elapsed - Double(word) * cycle
 
         if within < drawSeconds {
             return .drawing(word: word, remaining: drawSeconds - within)
         }
-        return .pause(word: word, nextIn: cycleSeconds - within)
+        return .pause(word: word, nextIn: cycle - within)
     }
 }
 

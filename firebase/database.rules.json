@@ -194,7 +194,7 @@
         "meta": {
           ".validate": "newData.hasChildren(['seed', 'creator', 'host', 'createdAt', 'phase'])",
           "seed": {
-            ".write": "!data.exists()",
+            ".write": true,
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 4294967296 && newData.val() % 1 === 0"
           },
           "creator": {
@@ -212,6 +212,10 @@
           "phase": {
             ".write": true,
             ".validate": "newData.val() === 'lobby' || newData.val() === 'drawing' || newData.val() === 'guessing'"
+          },
+          "drawSeconds": {
+            ".write": true,
+            ".validate": "newData.val() === 3 || newData.val() === 4 || newData.val() === 5"
           },
           "drawStartedAt": {
             ".write": true,
