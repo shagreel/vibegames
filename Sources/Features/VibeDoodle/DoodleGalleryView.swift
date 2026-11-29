@@ -120,7 +120,7 @@ struct DoodleGalleryView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
-                Text("\(item.artistName) drew this")
+                Text("Drawn by \(item.artistName)")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(VibeTheme.secondaryText)
                     .lineLimit(1)
@@ -134,8 +134,8 @@ struct DoodleGalleryView: View {
                                          : VibeTheme.tertiaryText)
 
                     Text(item.guess.isEmpty
-                         ? "\(item.guesserName) did not guess"
-                         : "\(item.guesserName) guessed “\(item.guess)”")
+                         ? "Not guessed by \(item.guesserName)"
+                         : "Guessed by \(item.guesserName): “\(item.guess)”")
                         .font(.system(size: 11.5, weight: .medium, design: .rounded))
                         .foregroundStyle(VibeTheme.tertiaryText)
                         .lineLimit(2)

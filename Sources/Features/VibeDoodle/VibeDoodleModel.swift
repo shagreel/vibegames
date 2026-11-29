@@ -103,6 +103,11 @@ final class VibeDoodleModel: ObservableObject {
     /// step at a word boundary used to put the clock back into a word whose
     /// canvas had just been locked.
     private var drawingClockOffset: TimeInterval = 0
+    /// A word whose clock has run out while the player is still holding a
+    /// stroke. The round waits for the finger to lift rather than throwing the
+    /// stroke away; this offset gives the rest of the round back afterwards.
+    private var captureHoldWord: Int?
+    private var localElapsedOffset: TimeInterval = 0
     private var uploadTasks: [Int: Task<Void, Never>] = [:]
     private var finishedWords: Set<Int> = []
     private var savedWords: Set<Int> = []
@@ -337,8 +342,10 @@ final class VibeDoodleModel: ObservableObject {
 
             for word in plan.order {
                 for guesser in namedPlayers {
-                    guard let artist = plan.artists[word]?[guesser] else { continue }
-                    let guess = snapshot.guesses[guesser]?[word]?.text ?? ""
+                    let record = snapshot.guesses[guesser]?[word]
+                    guard let artist = (record?.artist.isEmpty == false ? record?.artist : nil)
+                            ?? plan.artists[word]?[guesser] else { continue }
+                    let guess = record?.text ?? ""
                     let correct = !guess.isEmpty && DoodleWords.matches(guess, words[word])
                     let drawing = drawings[artist]?[word]
                     items.append(DoodleGalleryItem(
@@ -548,6 +555,8 @@ final class VibeDoodleModel: ObservableObject {
         uploadTasks = [:]
         activeWordIndex = nil
         drawingStartedAt = nil
+        captureHoldWord = nil
+        localElapsedOffset = 0
         remaining = 0
         breakRemaining = 0
         savedCount = 0
@@ -566,7 +575,32 @@ final class VibeDoodleModel: ObservableObject {
 
     private func tickDrawing() {
         guard let start = snapshot.drawStartedAt, phase == .drawing else { return }
-        let elapsed = Date().addingTimeInterval(drawingClockOffset).timeIntervalSince(start)
+        let serverElapsed = Date().addingTimeInterval(drawingClockOffset).timeIntervalSince(start)
+        var elapsed = max(0, serverElapsed - localElapsedOffset)
+
+        // If the clock reaches the end of a word while a stroke is still under
+        // the finger, hold the round there until the stroke ends. PencilKit
+        // does not put an in-progress stroke into `drawing`; capturing at the
+        // boundary would lose it.
+        if let active = activeWordIndex, !finishedWords.contains(active), canvas.isUsingTool {
+            let endOfWindow = Double(active) * DoodleRules.cycleSeconds(drawSeconds) + Double(drawSeconds)
+            if elapsed >= endOfWindow {
+                captureHoldWord = active
+                isDrawingWindow = false
+                return
+            }
+        }
+
+        if let held = captureHoldWord {
+            // The finger has lifted. Keep the round at the end of that word,
+            // capture it, and give the player their one-second pause from here.
+            let endOfWindow = Double(held) * DoodleRules.cycleSeconds(drawSeconds) + Double(drawSeconds)
+            localElapsedOffset += max(0, elapsed - endOfWindow)
+            elapsed = endOfWindow
+            endWord(held)
+            captureHoldWord = nil
+            return
+        }
 
         switch DoodleRules.moment(at: elapsed, drawSeconds: drawSeconds) {
         case .before:
@@ -603,7 +637,7 @@ final class VibeDoodleModel: ObservableObject {
             // Give the tool a short grace to end, and capture as soon as it
             // does (or at a hard deadline before the next word).
             let sinceDrawEnded = DoodleRules.pauseSeconds - nextIn
-            if (sinceDrawEnded >= 0.18 && !canvas.isUsingTool) || nextIn <= 0.12 {
+            if sinceDrawEnded >= 0.18 {
                 endWord(word)
             }
 

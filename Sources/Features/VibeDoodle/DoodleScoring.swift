@@ -35,8 +35,14 @@ enum DoodleScoring {
         for (guesser, order) in plan.orders {
             for word in order {
                 guard let guess = guesses[guesser]?[word],
-                      DoodleWords.matches(guess.text, plan.words[word]),
-                      let artist = plan.artists[word]?[guesser] else { continue }
+                      DoodleWords.matches(guess.text, plan.words[word]) else { continue }
+                // The artist stored with the guess is the person whose drawing
+                // was actually put in front of this guesser. Fall back to the
+                // planned deal only for an old/empty record.
+                let artist = guess.artist.isEmpty
+                    ? plan.artists[word]?[guesser]
+                    : guess.artist
+                guard let artist else { continue }
                 guessPoints[guesser, default: 0] += 1
                 // The drawing is the harder half: two points for the artist,
                 // one for the guesser. Alone, the two roles are the same

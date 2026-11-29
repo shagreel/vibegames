@@ -5,6 +5,7 @@ import UIKit
 /// to the room to remember.
 struct VibeDoodleView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var model = VibeDoodleModel()
 
     @State private var joinCode = ""
@@ -302,29 +303,34 @@ struct VibeDoodleView: View {
                     banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                ZStack {
                     Text(model.currentWord?.uppercased() ?? "GET READY")
                         .font(.system(size: 30, weight: .black, design: .rounded))
                         .foregroundStyle(VibeTheme.primaryText)
+                        .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("doodle.word")
 
-                    Spacer(minLength: 0)
-
-                    Text(model.isDrawingWindow ? "DRAW" : "STOP")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
-                        .kerning(1.2)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 28)
-                        .background {
-                            Capsule().fill(model.isDrawingWindow
-                                           ? Color(red: 0.18, green: 0.66, blue: 0.36)
-                                           : VibeTheme.danger)
-                        }
-                        .accessibilityIdentifier("doodle.cue")
+                    HStack {
+                        Spacer(minLength: 0)
+                        Text(model.isDrawingWindow ? "DRAW" : "STOP")
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                            .kerning(1.2)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background {
+                                Capsule().fill(model.isDrawingWindow
+                                               ? Color(red: 0.18, green: 0.66, blue: 0.36)
+                                               : VibeTheme.danger)
+                            }
+                            .accessibilityIdentifier("doodle.cue")
+                    }
                 }
+                .frame(maxWidth: 620)
+                .padding(.horizontal, 44)
 
                 canvasCard
                 progressDots
@@ -389,6 +395,7 @@ struct VibeDoodleView: View {
                 .foregroundStyle(VibeTheme.tertiaryText)
                 .accessibilityIdentifier("doodle.savedCount")
         }
+        .frame(maxWidth: 620)
     }
 
     private var drawingWaiting: some View {
@@ -482,24 +489,56 @@ struct VibeDoodleView: View {
             header(title: "VIBE DOODLE",
                    subtitle: "Picture \(displayedGuessNumber) of \(DoodleRules.wordCount) · \(model.players.count) players")
 
-            ScrollView {
-                VStack(spacing: 16) {
-                    if let error = model.errorMessage {
-                        banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
-                    }
+            if horizontalSizeClass == .regular {
+                GeometryReader { proxy in
+                    let side = min(520, max(300, proxy.size.width * 0.55 - 20))
+                    HStack(alignment: .top, spacing: 20) {
+                        drawingView
+                            .frame(width: side, height: side)
 
-                    drawingView
-
-                    if let result = model.guessResult {
-                        resultCard(result)
-                    } else {
-                        guessForm
+                        ScrollView {
+                            guessPanel
+                                .padding(.vertical, 2)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if let error = model.errorMessage {
+                            banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
+                        }
+
+                        drawingView
+
+                        if let result = model.guessResult {
+                            resultCard(result)
+                        } else {
+                            guessForm
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var guessPanel: some View {
+        if let error = model.errorMessage {
+            banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
+        }
+
+        if let result = model.guessResult {
+            resultCard(result)
+        } else {
+            guessForm
         }
     }
 
@@ -536,6 +575,7 @@ struct VibeDoodleView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .accessibilityLabel("A drawing to guess")
                         .accessibilityIdentifier("doodle.guessImage")
@@ -566,6 +606,7 @@ struct VibeDoodleView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 620)
+        .clipped()
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(VibeTheme.hairline, lineWidth: 1)
