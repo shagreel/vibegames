@@ -111,6 +111,10 @@ final class VibeDoodleModel: ObservableObject {
 
     var drawSeconds: Int { snapshot.drawSeconds }
 
+    var canChangeDrawTime: Bool {
+        isHost && phase == .lobby && !isSettingDrawTime
+    }
+
     var myShortID: String? {
         guard let gameID = sharedGameID else { return nil }
         return DoodleService.shortID(playerID: PlayerIdentity.id, gameID: gameID)

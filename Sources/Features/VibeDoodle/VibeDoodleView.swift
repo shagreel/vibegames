@@ -36,7 +36,7 @@ struct VibeDoodleView: View {
             }
         }
         .sheet(isPresented: $showingSettings) {
-            VibeDoodleSettingsView()
+            VibeDoodleSettingsView(model: model)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -184,7 +184,6 @@ struct VibeDoodleView: View {
                                   hint: "Everyone opens Vibe Doodle and joins with this code.")
 
                     playersCard
-                    drawTimeCard
 
                     if model.isHost {
                         Button {
@@ -221,67 +220,6 @@ struct VibeDoodleView: View {
                 .padding(20)
             }
         }
-    }
-
-    private var drawTimeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("DRAW TIME")
-                    .font(.system(size: 12, weight: .black, design: .rounded))
-                    .kerning(1.5)
-                    .foregroundStyle(VibeTheme.tertiaryText)
-                Spacer(minLength: 0)
-                Text("Per word")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(VibeTheme.tertiaryText)
-            }
-
-            HStack(spacing: 8) {
-                ForEach(DoodleRules.allowedDrawSeconds, id: \.self) { seconds in
-                    let selected = model.drawSeconds == seconds
-                    Button {
-                        Task { await model.setDrawSeconds(seconds) }
-                    } label: {
-                        Text("\(seconds)s")
-                            .font(.system(size: 17, weight: .black, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(selected ? .white : VibeTheme.primaryText)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(selected
-                                          ? AnyShapeStyle(VibeTheme.vibeDoodle)
-                                          : AnyShapeStyle(VibeTheme.surfaceStrong))
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!model.isHost || model.isSettingDrawTime)
-                    .accessibilityIdentifier("doodle.drawSeconds.\(seconds)")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-
-            Text(model.isHost
-                 ? "The canvas is live for this long, then locks for a one-second STOP pause. The three countdown dings stay at 3, 2 and 1 seconds left."
-                 : "The host has set each word to draw for \(model.drawSeconds) seconds, with a one-second STOP pause between words.")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(VibeTheme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("doodle.drawTimeHint")
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(VibeTheme.surface)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(VibeTheme.hairline, lineWidth: 1)
-                }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doodle.drawTime")
     }
 
     private var playersCard: some View {

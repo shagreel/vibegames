@@ -32,12 +32,18 @@ final class VibeDoodleUITests: XCTestCase {
             return XCTFail("Could not read the room code from \(code.label)")
         }
 
+        let settings = app.buttons["doodle.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+
         let four = app.buttons["doodle.drawSeconds.4"]
         XCTAssertTrue(four.waitForExistence(timeout: 10))
         XCTAssertTrue(four.isSelected, "four seconds is the default")
 
         let three = app.buttons["doodle.drawSeconds.3"]
         three.tap()
+        app.buttons["doodleSettings.done"].tap()
+
         let saved = RoomSetup.waitFor(path: "doodle/\(room)/meta/drawSeconds") {
             ($0 as? NSNumber)?.intValue == 3
         }
