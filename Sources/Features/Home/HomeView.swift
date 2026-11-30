@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// Hub screen: pick a game.
@@ -31,11 +32,13 @@ struct HomeView: View {
                             draggingGameID = entry.id
                             return NSItemProvider(object: entry.id as NSString)
                         } preview: {
-                            // The card moving under the finger was a second,
-                            // smaller copy of the card. The hub has no drag
-                            // chrome at all, so keep the preview invisible.
+                            // A full-size clear preview is accepted by the
+                            // system; a one-point one fell back to a snapshot
+                            // of the card, which brought the page behind it and
+                            // left white outside the rounded corners.
                             Color.clear
-                                .frame(width: 1, height: 1)
+                                .frame(width: max(1, UIScreen.main.bounds.width - 40),
+                                       height: 96)
                         }
                         .onDrop(of: [UTType.text],
                                 delegate: GameDropDelegate(targetID: entry.id,
