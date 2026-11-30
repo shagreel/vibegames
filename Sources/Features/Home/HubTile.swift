@@ -40,16 +40,6 @@ struct HubTile: View {
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                         .foregroundStyle(VibeTheme.primaryText)
 
-                    if isNew, isAvailable {
-                        Text("NEW")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .kerning(1)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(gradient))
-                    }
-
                     if !isAvailable {
                         Text("SOON")
                             .font(.system(size: 10, weight: .black, design: .rounded))
@@ -84,6 +74,22 @@ struct HubTile: View {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .stroke(VibeTheme.hairline, lineWidth: 1)
                 }
+        }
+        // Stamped over the corner instead of sitting in the title row: the
+        // badge used to take width from the title and wrap it. It now sits
+        // above the play mark and takes no layout space at all.
+        .overlay(alignment: .topTrailing) {
+            if isNew, isAvailable {
+                Text("NEW")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .kerning(1)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(gradient))
+                    .padding(.top, 10)
+                    .padding(.trailing, 12)
+            }
         }
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
