@@ -36,6 +36,7 @@ import {
   markDrawingDone,
   markGuessingDone,
   observeGame,
+  observePresence,
   observeServerOffset,
   playAgain,
   removePresence,
@@ -326,6 +327,14 @@ function VibeDoodle() {
     if (!gameId) return undefined;
     return observeGame(gameId, setSnapshot);
   }, [gameId]);
+
+  // A locked phone drops the Realtime Database socket, and `onDisconnect`
+  // removes the roster entry. Put it back whenever the socket returns; the
+  // drawings are still there, so the room must not stay at zero players.
+  useEffect(() => {
+    if (!gameId) return undefined;
+    return observePresence(gameId, id, playerName());
+  }, [gameId, id]);
 
   useEffect(() => {
     if (!gameId) return undefined;

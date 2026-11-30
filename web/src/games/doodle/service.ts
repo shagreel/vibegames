@@ -166,8 +166,43 @@ function playerRef(gameId: string, playerId: string) {
 }
 
 function registerPresence(gameId: string, playerId: string): void {
+  onDisconnect(playerRef(gameId, playerId)).remove();
+}
+
+/** Puts this player back after a reconnect without reopening the lobby. */
+export async function ensurePresent(gameId: string, playerId: string, name: string): Promise<void> {
   const target = playerRef(gameId, playerId);
-  onDisconnect(target).remove();
+  const current = await get(target);
+  if (!current.exists()) {
+    await set(target, { name, joinedAt: Date.now() });
+  }
+  registerPresence(gameId, playerId);
+}
+
+/**
+ * Re-adds the player whenever the socket comes back. A phone that locks its
+ * screen drops the connection, and `onDisconnect` removes the roster entry; the
+ * drawings and the done flag remain, so without this the room says zero players
+ * and waits forever.
+ */
+export function observePresence(gameId: string, playerId: string, name: string): () => void {
+  void ensurePresent(gameId, playerId, name).catch(() => undefined);
+  return onValue(ref(database, '.info/connected'), (snap) => {
+    if (snap.val() === true) {
+      void ensurePresent(gameId, playerId, name).catch(() => undefined);
+    }
+  });
+}
+
+async function hasProgress(gameId: string, playerId: string): Promise<boolean> {
+  const short = shortId(playerId, gameId);
+  const checks = await Promise.all([
+    get(ref(database, `doodle/${gameId}/drawings/${short}`)),
+    get(ref(database, `doodle/${gameId}/done/drawing/${short}`)),
+    get(ref(database, `doodle/${gameId}/done/guessing/${short}`)),
+    get(ref(database, `doodle/${gameId}/guesses/${short}`)),
+  ]);
+  return checks.some((snapshot) => snapshot.exists());
 }
 
 export function removePresence(gameId: string, playerId: string): void {
@@ -201,7 +236,14 @@ export async function createGame(
 export async function joinGame(gameId: string, playerId: string, name: string): Promise<void> {
   const meta = await get(ref(database, `doodle/${gameId}/meta`));
   if (!meta.exists()) throw new Error('No game with that code');
-  if (meta.val()?.phase && meta.val().phase !== 'lobby') throw new Error('That game has already started');
+  const phase = meta.val()?.phase;
+  if (phase && phase !== 'lobby') {
+    // A reconnect is not a new player. Their own drawing or completion is the
+    // proof, so the same person can come back into a round already under way.
+    if (!(await hasProgress(gameId, playerId))) {
+      throw new Error('That game has already started');
+    }
+  }
   await set(playerRef(gameId, playerId), { name, joinedAt: Date.now() });
   registerPresence(gameId, playerId);
 }
