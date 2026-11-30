@@ -64,10 +64,11 @@ struct VibeGamesApp: App {
 struct RootView: View {
     @AppStorage("vibegames.appearance") private var appearance = AppearancePreference.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
-            HomeView()
+        NavigationStack(path: $path) {
+            HomeView(openGame: { path.append($0) })
                 .navigationDestination(for: GameRoute.self) { route in
                     switch route {
                     case .vibeFive:

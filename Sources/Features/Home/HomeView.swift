@@ -1,16 +1,18 @@
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
 /// Hub screen: pick a game.
 struct HomeView: View {
     @AppStorage(PlayerIdentity.nameKey) private var storedName = ""
     @AppStorage(PlayerIdentity.askedKey) private var promptAnswered = ""
 
+    let openGame: (GameRoute) -> Void
+
     @State private var showingPreferences = false
     @State private var showingNamePrompt = false
     @State private var games: [GameEntry] = GameOrder.load()
     @State private var draggingGameID: String?
+    @State private var dragTargetID: String?
+    @State private var cardFrames: [String: CGRect] = [:]
     @State private var completedGameIDs = GameCompletionStore.completed()
 
     /// Read through `PlayerIdentity` so a field of nothing but spaces counts as
@@ -24,26 +26,23 @@ struct HomeView: View {
 
                 ForEach(games) { entry in
                     GameCard(entry: entry,
-                             isNew: entry.isNew && !completedGameIDs.contains(entry.id))
-                        // No handles and no edit mode: a long press lifts the
-                        // card, and dragging it over another card reorders
-                        // them. The order is saved as it changes.
-                        .onDrag {
-                            draggingGameID = entry.id
-                            return NSItemProvider(object: entry.id as NSString)
-                        } preview: {
-                            // A full-size clear preview is accepted by the
-                            // system; a one-point one fell back to a snapshot
-                            // of the card, which brought the page behind it and
-                            // left white outside the rounded corners.
-                            Color.clear
-                                .frame(width: max(1, UIScreen.main.bounds.width - 40),
-                                       height: 96)
+                             isNew: entry.isNew && !completedGameIDs.contains(entry.id),
+                             onOpen: entry.route.map { route in
+                                 { openGame(route) }
+                             },
+                             onDragBegan: { _ in beginDrag(entry) },
+                             onDragChanged: updateDrag,
+                             onDragEnded: endDrag)
+                        // No handles and no edit mode: one long press picks a
+                        // card up and the same finger moves it. The order is
+                        // saved as it changes.
+                        .background {
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: GameCardFramesKey.self,
+                                    value: [entry.id: geometry.frame(in: .global)])
+                            }
                         }
-                        .onDrop(of: [UTType.text],
-                                delegate: GameDropDelegate(targetID: entry.id,
-                                                           games: $games,
-                                                           draggingGameID: $draggingGameID))
                 }
 
                 UtilitiesButton()
@@ -54,20 +53,9 @@ struct HomeView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 40)
+            .onPreferenceChange(GameCardFramesKey.self) { cardFrames = $0 }
         }
-        // A card dragged to the top edge lands at the very top, even when the
-        // list is scrolled and the first card is off screen. It exists only
-        // while a card is being dragged, so it never blocks the header.
-        .overlay(alignment: .top) {
-            if draggingGameID != nil {
-                Color.clear
-                    .frame(height: 72)
-                    .contentShape(Rectangle())
-                    .onDrop(of: [UTType.text],
-                            delegate: MoveToTopDropDelegate(games: $games,
-                                                            draggingGameID: $draggingGameID))
-            }
-        }
+        .scrollDisabled(draggingGameID != nil)
         .vibeCanvas()
         .onChange(of: games.map(\.id)) { _, _ in
             GameOrder.save(games)
@@ -99,6 +87,53 @@ struct HomeView: View {
             // ask for it themselves, in the middle of their own lobby.
             if name == nil, promptAnswered.isEmpty { showingNamePrompt = true }
         }
+    }
+
+    private func beginDrag(_ entry: GameEntry) {
+        guard draggingGameID == nil else { return }
+        draggingGameID = entry.id
+        dragTargetID = nil
+        Haptics.shared.tap()
+    }
+
+    private func updateDrag(_ location: CGPoint) {
+        guard let id = draggingGameID,
+              let from = games.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+
+        // The top edge of the screen is always the front of the list, even
+        // when the list is scrolled and the first card is off screen.
+        if location.y < 72 {
+            guard dragTargetID != "top" else { return }
+            dragTargetID = "top"
+            moveDraggedGame(from: from, to: 0)
+            return
+        }
+
+        guard let target = games.first(where: {
+            $0.id != id && cardFrames[$0.id]?.contains(location) == true
+        }), let to = games.firstIndex(where: { $0.id == target.id }) else {
+            dragTargetID = nil
+            return
+        }
+
+        guard dragTargetID != target.id else { return }
+        dragTargetID = target.id
+        moveDraggedGame(from: from, to: to)
+    }
+
+    private func moveDraggedGame(from: Int, to target: Int) {
+        guard target != from else { return }
+        let offset = target > from ? target + 1 : target
+        withAnimation(.snappy(duration: 0.2)) {
+            games.move(fromOffsets: IndexSet(integer: from), toOffset: offset)
+        }
+    }
+
+    private func endDrag() {
+        draggingGameID = nil
+        dragTargetID = nil
     }
 
     private var header: some View {
@@ -184,23 +219,31 @@ struct HomeView: View {
     }
 }
 
-/// A game's row on the hub: the shared tile, wrapped in the navigation that
-/// opens it. The look itself lives in `HubTile`.
+/// A game's row on the hub. The touch surface over the tile handles both the
+/// tap that opens the game and the long press that starts a reorder.
 struct GameCard: View {
     let entry: GameEntry
     let isNew: Bool
+    let onOpen: (() -> Void)?
+    let onDragBegan: (CGPoint) -> Void
+    let onDragChanged: (CGPoint) -> Void
+    let onDragEnded: () -> Void
 
     var body: some View {
-        if let route = entry.route {
-            NavigationLink(value: route) {
-                tile(hint: "Opens the game")
+        tile(hint: entry.isAvailable ? "Opens the game" : "")
+            .opacity(entry.isAvailable ? 1 : 0.5)
+            .accessibilityLabel(entry.isAvailable
+                                ? "\(entry.title), \(isNew ? "NEW, " : "")\(entry.tagline)"
+                                : "\(entry.title), coming soon")
+            .accessibilityAddTraits(entry.isAvailable ? .isButton : [])
+            .overlay {
+                if entry.isAvailable, let onOpen {
+                    HomeCardDragOverlay(onTap: onOpen,
+                                        onLongPressBegan: onDragBegan,
+                                        onLongPressChanged: onDragChanged,
+                                        onLongPressEnded: onDragEnded)
+                }
             }
-            .buttonStyle(PressableCardStyle())
-        } else {
-            tile(hint: "")
-                .opacity(0.5)
-                .accessibilityLabel("\(entry.title), coming soon")
-        }
     }
 
     private func tile(hint: String) -> HubTile {
@@ -215,75 +258,13 @@ struct GameCard: View {
     }
 }
 
-/// Reorders the hub as the dragged card passes over another one.
-///
-/// A drop delegate rather than a list edit mode: edit mode puts drag handles on
-/// every card, and the hub is meant to look exactly the same whether or not the
-/// player has discovered that the cards can be rearranged.
-private struct GameDropDelegate: DropDelegate {
-    let targetID: String
-    @Binding var games: [GameEntry]
-    @Binding var draggingGameID: String?
+/// The visible frames of the cards, used to decide which card the finger is
+/// over while a long-press drag is in progress.
+private struct GameCardFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
 
-    func dropEntered(info: DropInfo) {
-        guard let draggingGameID,
-              draggingGameID != targetID,
-              let from = games.firstIndex(where: { $0.id == draggingGameID }),
-              let to = games.firstIndex(where: { $0.id == targetID }) else {
-            return
-        }
-
-        withAnimation(.snappy(duration: 0.2)) {
-            games.move(fromOffsets: IndexSet(integer: from),
-                       toOffset: to > from ? to + 1 : to)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        guard draggingGameID != nil else { return nil }
-        return DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard draggingGameID != nil else { return false }
-        draggingGameID = nil
-        return true
-    }
-}
-
-/// The top-edge target: a card dropped there goes to the front of the list.
-///
-/// Without it, reaching the top meant dropping exactly on the first card. When
-/// the list is scrolled that card may not be on screen at all, which is why a
-/// card could not be moved to the very top.
-private struct MoveToTopDropDelegate: DropDelegate {
-    @Binding var games: [GameEntry]
-    @Binding var draggingGameID: String?
-
-    func dropEntered(info: DropInfo) {
-        moveToTop()
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        guard draggingGameID != nil else { return nil }
-        return DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard draggingGameID != nil else { return false }
-        moveToTop()
-        draggingGameID = nil
-        return true
-    }
-
-    private func moveToTop() {
-        guard let draggingGameID,
-              let from = games.firstIndex(where: { $0.id == draggingGameID }),
-              from > 0 else {
-            return
-        }
-        withAnimation(.snappy(duration: 0.2)) {
-            games.move(fromOffsets: IndexSet(integer: from), toOffset: 0)
-        }
+    static func reduce(value: inout [String: CGRect],
+                       nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
