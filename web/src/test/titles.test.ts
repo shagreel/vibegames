@@ -18,6 +18,7 @@ describe('the tab title', () => {
     expect(titleFor('/five')).toMatch(/^Vibe Five/);
     expect(titleFor('/blurt')).toMatch(/^Similar Vibe/);
     expect(titleFor('/ten')).toMatch(/^Vibe Ten/);
+    expect(titleFor('/doodle')).toMatch(/^Vibe Doodle/);
   });
 
   it('gives the hub the suite name', () => {
@@ -30,7 +31,7 @@ describe('the tab title', () => {
   });
 
   it('says something different for every screen', () => {
-    const titles = ['/', '/five', '/words', '/sudoku', '/trio', '/blurt', '/ten'].map(titleFor);
+    const titles = ['/', '/five', '/words', '/sudoku', '/trio', '/blurt', '/ten', '/doodle'].map(titleFor);
     expect(new Set(titles).size).toBe(titles.length);
   });
 });

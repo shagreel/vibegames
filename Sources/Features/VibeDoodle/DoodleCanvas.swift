@@ -128,19 +128,25 @@ struct DoodleCanvasView: UIViewRepresentable {
     }
 }
 
-/// Turns a stored PencilKit document into the picture a guesser sees.
+/// Turns a stored drawing into the picture a guesser sees.
 @MainActor
 enum DoodleImage {
-    /// Whether the artist left the canvas untouched. An empty PencilKit
-    /// document is a valid drawing — it is what the app captured when the
-    /// player simply ran out of time — and the guesser should be told that the
-    /// picture is blank rather than being shown an empty white square.
+    /// Whether the artist left the canvas untouched. PencilKit and PNG are
+    /// both valid transports; an empty canvas is a blank picture either way.
     static func isBlank(_ drawing: DoodleDrawing) -> Bool {
-        guard let pencil = try? PKDrawing(data: drawing.data) else { return true }
-        return pencil.strokes.isEmpty
+        switch drawing.format {
+        case .png:
+            return isBlankPNG(drawing.data)
+        case .pencilKit:
+            guard let pencil = try? PKDrawing(data: drawing.data) else { return true }
+            return pencil.strokes.isEmpty
+        }
     }
 
     static func render(_ drawing: DoodleDrawing) -> UIImage? {
+        if drawing.format == .png {
+            return UIImage(data: drawing.data)
+        }
         guard let pencil = try? PKDrawing(data: drawing.data) else { return nil }
         let width = max(CGFloat(drawing.width), 1)
         let height = max(CGFloat(drawing.height), 1)
@@ -160,10 +166,9 @@ enum DoodleImage {
     /// A small version for the post-game gallery, where there may be a hundred
     /// pictures on screen at once and full-size renders would be wasteful.
     static func thumbnail(_ drawing: DoodleDrawing, maxDimension: CGFloat = 320) -> UIImage? {
-        guard let pencil = try? PKDrawing(data: drawing.data) else { return nil }
+        guard let image = render(drawing) else { return nil }
         let width = max(CGFloat(drawing.width), 1)
         let height = max(CGFloat(drawing.height), 1)
-        let original = CGSize(width: width, height: height)
         let scale = min(1, maxDimension / max(width, height))
         let target = CGSize(width: max(1, width * scale), height: max(1, height * scale))
 
@@ -173,8 +178,35 @@ enum DoodleImage {
         return UIGraphicsImageRenderer(size: target, format: format).image { context in
             UIColor.white.setFill()
             context.fill(CGRect(origin: .zero, size: target))
-            pencil.image(from: CGRect(origin: .zero, size: original), scale: 1)
-                .draw(in: CGRect(origin: .zero, size: target))
+            image.draw(in: CGRect(origin: .zero, size: target))
         }
+    }
+
+    /// The bytes that go into the room. PencilKit is rendered once, here; the
+    /// room itself only ever stores PNG for new drawings.
+    static func pngData(from drawing: DoodleDrawing) -> Data? {
+        if drawing.format == .png { return drawing.data }
+        return render(drawing)?.pngData()
+    }
+
+    private static func isBlankPNG(_ data: Data) -> Bool {
+        guard let image = UIImage(data: data)?.cgImage else { return true }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(data: &pixels,
+                                      width: side, height: side,
+                                      bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return false
+        }
+        context.interpolationQuality = .low
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            if pixels[index] < 245 || pixels[index + 1] < 245 || pixels[index + 2] < 245 {
+                return false
+            }
+        }
+        return true
     }
 }

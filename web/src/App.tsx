@@ -5,6 +5,7 @@ import VibeFive from './games/five/VibeFive';
 import VibeSudoku from './games/sudoku/VibeSudoku';
 import VibeBlurt from './games/blurt/VibeBlurt';
 import VibeTen from './games/ten/VibeTen';
+import VibeDoodle from './games/doodle/VibeDoodle';
 import { usePath } from './router';
 
 /**
@@ -30,6 +31,8 @@ function App() {
       return <VibeBlurt />;
     case '/ten':
       return <VibeTen />;
+    case '/doodle':
+      return <VibeDoodle />;
     case '/':
       return <Hub />;
     default:

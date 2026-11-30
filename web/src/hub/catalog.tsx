@@ -58,6 +58,14 @@ const IconBlurt = (
   </svg>
 );
 
+
+const IconDoodle = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4.2 19.8 5.5 14l9.7-9.7a2 2 0 0 1 2.8 0l1.7 1.7a2 2 0 0 1 0 2.8L10 18.5z" />
+    <path d="m14 6.3 3.7 3.7M5.5 14l4.5 4.5" opacity="0.55" />
+  </svg>
+);
+
 export const GAMES: GameEntry[] = [
   {
     id: 'five',
@@ -111,6 +119,15 @@ export const GAMES: GameEntry[] = [
     tagline: "Describe it. Don't say it. Two teams, one word.",
     accent: ['#f54d6b', '#fd8c3d'],
     symbol: IconBlurt,
+    available: true,
+  },
+  {
+    id: 'doodle',
+    path: '/doodle',
+    title: 'Vibe Doodle',
+    tagline: 'Fifteen words. Draw fast, then guess the room’s pictures.',
+    accent: ['#e8408c', '#5c30b8'],
+    symbol: IconDoodle,
     available: true,
   },
 ];

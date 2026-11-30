@@ -12,9 +12,10 @@ import FirebaseDatabase
 ///       done/drawing/{shortID}           true
 ///       done/guessing/{shortID}          true
 ///
-/// The drawings themselves are PencilKit data, base64 encoded because there is
-/// no Storage bucket in this project. The board, the word order and who sees
-/// whose drawing are all derived from the seed, so only the pictures are sent.
+/// The drawings are PNG, base64 encoded because there is no Storage bucket in
+/// this project. (Old rooms hold PencilKit data; the format is detected from the
+/// bytes.) The board, the word order and who sees whose drawing are all derived
+/// from the seed, so only the pictures are sent.
 struct DoodleSnapshot: Equatable {
     var exists = false
     var seed: UInt32?
@@ -364,7 +365,10 @@ final class DoodleService {
                        drawing: DoodleDrawing) async throws {
         guard let reference = gameReference(gameID) else { return }
         let short = Self.shortID(playerID: playerID, gameID: gameID)
-        let data = drawing.data.base64EncodedString()
+        guard let png = DoodleImage.pngData(from: drawing) else {
+            throw DoodleFailure.badDrawing
+        }
+        let data = png.base64EncodedString()
         guard data.count <= 400_000 else {
             throw DoodleFailure.badDrawing
         }
@@ -393,11 +397,8 @@ final class DoodleService {
             var byWord: [Int: DoodleDrawing] = [:]
             for (word, entry) in DoodleSnapshot.wordEntries(from: value) {
                 guard let object = entry as? [String: Any],
-                      let encoded = object["data"] as? String,
-                      let data = Data(base64Encoded: encoded) else { continue }
-                let width = (object["width"] as? NSNumber)?.doubleValue ?? 300
-                let height = (object["height"] as? NSNumber)?.doubleValue ?? 300
-                byWord[word] = DoodleDrawing(data: data, width: width, height: height)
+                      let drawing = Self.drawing(from: object) else { continue }
+                byWord[word] = drawing
             }
             result[artist] = byWord
         }
@@ -411,13 +412,19 @@ final class DoodleService {
         }
         let snapshot = try await reference.getData()
         guard let object = snapshot.value as? [String: Any],
-              let encoded = object["data"] as? String,
-              let data = Data(base64Encoded: encoded) else {
+              let drawing = Self.drawing(from: object) else {
             throw DoodleFailure.badDrawing
         }
+        return drawing
+    }
+
+    private static func drawing(from object: [String: Any]) -> DoodleDrawing? {
+        guard let encoded = object["data"] as? String,
+              let data = Data(base64Encoded: encoded) else { return nil }
         let width = (object["width"] as? NSNumber)?.doubleValue ?? 300
         let height = (object["height"] as? NSNumber)?.doubleValue ?? 300
-        return DoodleDrawing(data: data, width: width, height: height)
+        return DoodleDrawing(data: data, width: width, height: height,
+                             format: DoodleDrawingFormat.detect(data))
     }
 
     func markDrawingDone(gameID: String, playerID: String) async throws {

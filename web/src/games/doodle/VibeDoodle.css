@@ -1,0 +1,427 @@
+/* Vibe Doodle on the web. The room and the game are one screen; the drawing
+   surface is the only thing that needs to stay still under a thumb. */
+
+.doodle {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.doodle__lobby,
+.doodle__room,
+.doodle__play,
+.doodle__guess,
+.doodle__results,
+.doodle__waiting-screen {
+  width: min(100% - 1.5rem, 44rem);
+  margin: 0 auto;
+  padding: 0.5rem 0 2rem;
+}
+
+.doodle__room,
+.doodle__waiting-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  text-align: center;
+}
+
+.doodle__players {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 1rem;
+  background: var(--raise);
+  text-align: left;
+}
+
+.doodle__players h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.doodle__player {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin: 0.25rem 0;
+}
+
+.doodle__player em,
+.doodle__player small {
+  font-size: 0.72rem;
+  font-style: normal;
+  color: var(--ink-faint);
+}
+
+.doodle__seconds {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.doodle__second {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.5rem;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.doodle__second[data-on='true'] {
+  border-color: #c34bd6;
+  background: #c34bd6;
+  color: white;
+}
+
+.doodle__primary {
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.8rem 1rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: linear-gradient(100deg, #c34bd6, #7b4cf0);
+  color: white;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.doodle__primary:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.doodle__hint,
+.doodle__waiting,
+.doodle__saved {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.doodle__play {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.doodle__wordline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: 100%;
+}
+
+.doodle__wordline h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 7vw, 2.6rem);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.doodle__cue {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #ee3b5b;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.doodle__cue[data-live='true'] {
+  background: #2da65d;
+}
+
+.doodle__canvas-wrap {
+  position: relative;
+  width: min(100%, 620px);
+  aspect-ratio: 1;
+  border: 3px solid #dd3f8d;
+  border-radius: 1.4rem;
+  overflow: hidden;
+  background: #fff;
+  touch-action: none;
+}
+
+.doodle__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.doodle__stop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: rgba(8, 8, 12, 0.97);
+  color: white;
+  text-align: center;
+}
+
+.doodle__stop strong {
+  font-size: clamp(2rem, 10vw, 4rem);
+  letter-spacing: 0.08em;
+}
+
+.doodle__stop span {
+  color: rgba(255, 255, 255, 0.8);
+  font-weight: 700;
+}
+
+.doodle__waiting-screen h2,
+.doodle__room h2 {
+  margin: 0;
+}
+
+.doodle__guess {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.doodle__guess-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.doodle__guess-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.doodle__guess-heading span {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.doodle__picture {
+  width: min(100%, 620px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 1rem;
+  background: white;
+  object-fit: contain;
+}
+
+.doodle__picture--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.doodle__guess-form {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.doodle__guess-form input {
+  min-width: 0;
+  flex: 1;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.65rem;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+}
+
+.doodle__guess-form button {
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.doodle__guess-form button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.doodle__result {
+  padding: 0.8rem;
+  border-radius: 0.8rem;
+  background: var(--raise);
+  text-align: center;
+}
+
+.doodle__result[data-correct='true'] {
+  box-shadow: inset 0 0 0 1px #2da65d;
+}
+
+.doodle__result[data-correct='false'] {
+  box-shadow: inset 0 0 0 1px #d64545;
+}
+
+.doodle__result p {
+  margin: 0.35rem 0;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.doodle__standings {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doodle__standings li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.doodle__standings li[data-me='true'] {
+  color: #b22bc7;
+  font-weight: 800;
+}
+
+.doodle__standings li span:first-child {
+  width: 2rem;
+  color: var(--ink-faint);
+}
+
+.doodle__standings li strong {
+  flex: 1;
+}
+
+.doodle__gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.doodle__gallery figure {
+  margin: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.7rem;
+  background: var(--raise);
+}
+
+.doodle__gallery img,
+.doodle__gallery-missing {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0.45rem;
+  background: white;
+  object-fit: contain;
+}
+
+.doodle__gallery-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.doodle__gallery figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.35rem;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.doodle__gallery figcaption b {
+  color: var(--ink);
+  text-transform: capitalize;
+}
+
+.doodle__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.doodle__name-card {
+  width: min(100%, 22rem);
+  padding: 1.2rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25);
+}
+
+.doodle__name-card h2 {
+  margin: 0 0 0.4rem;
+}
+
+.doodle__name-card p {
+  margin: 0 0 0.8rem;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.doodle__name-card input {
+  width: 100%;
+  margin-bottom: 0.6rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.6rem;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+}
+
+.doodle__link {
+  display: block;
+  margin: 0.5rem auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .doodle__wordline {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .doodle__wordline h2 {
+    width: 100%;
+  }
+}

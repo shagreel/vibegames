@@ -41,6 +41,7 @@ export const GAMES = {
   trio: 'vibe-trio',
   blurt: 'vibe-blurt',
   ten: 'vibe-ten',
+  doodle: 'vibe-doodle',
 } as const;
 
 export type GameName = (typeof GAMES)[keyof typeof GAMES];
@@ -65,6 +66,7 @@ const SCREENS: Record<string, string> = {
   '/sudoku': GAMES.sudoku,
   '/trio': GAMES.trio,
   '/blurt': GAMES.blurt,
+  '/doodle': GAMES.doodle,
 };
 
 type Sender = (name: string, params?: Record<string, unknown>) => void;

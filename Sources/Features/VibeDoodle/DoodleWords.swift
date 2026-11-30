@@ -334,11 +334,36 @@ struct DoodlePlayer: Identifiable, Equatable {
     var name: String
 }
 
+/// How a stored drawing is encoded.
+///
+/// PencilKit was the only format before web Doodle. New drawings are PNG so a
+/// browser and a phone can show the same picture; the format is detected from
+/// the bytes so the database rules did not need a new field.
+enum DoodleDrawingFormat: String, Equatable {
+    case pencilKit = "pk"
+    case png = "png"
+
+    init(raw: String?) {
+        self = DoodleDrawingFormat(rawValue: raw ?? "") ?? .pencilKit
+    }
+
+    /// The first bytes of a PNG, in the base64 the database stores.
+    ///
+    /// The format is not written as a field: the live database rules predate web
+    /// Doodle and reject an unknown field. Detecting the picture by its signature
+    /// keeps new PNGs writable without a rules deployment, and old PencilKit
+    /// records still read as PencilKit.
+    static func detect(_ data: Data) -> DoodleDrawingFormat {
+        data.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? .png : .pencilKit
+    }
+}
+
 /// One word's drawing, with the canvas size it was made on.
 struct DoodleDrawing: Equatable {
     let data: Data
     let width: Double
     let height: Double
+    var format: DoodleDrawingFormat = .pencilKit
 }
 
 /// A guess as stored in the room.

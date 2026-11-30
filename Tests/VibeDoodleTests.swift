@@ -129,6 +129,31 @@ final class DoodleDrawingTests: XCTestCase {
         XCTAssertTrue(DoodleImage.isBlank(DoodleDrawing(data: Data(), width: 300, height: 300)))
     }
 
+    func testAPNGRoundTripIsRenderedAndBlankIsRecognised() {
+        let white = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        let blank = DoodleDrawing(data: white.pngData()!,
+                                  width: 100, height: 100, format: .png)
+        XCTAssertTrue(DoodleImage.isBlank(blank))
+        XCTAssertNotNil(DoodleImage.render(blank))
+
+        let line = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+            UIColor.black.setStroke()
+            context.cgContext.setLineWidth(5)
+            context.cgContext.move(to: CGPoint(x: 20, y: 20))
+            context.cgContext.addLine(to: CGPoint(x: 80, y: 80))
+            context.cgContext.strokePath()
+        }
+        let drawn = DoodleDrawing(data: line.pngData()!,
+                                  width: 100, height: 100, format: .png)
+        XCTAssertFalse(DoodleImage.isBlank(drawn))
+        XCTAssertNotNil(DoodleImage.render(drawn))
+    }
+
     /// SwiftUI can detach and rebuild the PencilKit view between frames. The
     /// controller keeps the last change so the drawing made on the old view is
     /// still there — and still captured — after the new one is attached.
@@ -455,7 +480,7 @@ final class DoodleServiceTests: XCTestCase {
                                         wordIndex: 0,
                                         drawing: drawing)
         let fetched = try await service.fetchDrawing(gameID: room, artist: short, wordIndex: 0)
-        XCTAssertEqual(fetched.data, drawing.data)
+        XCTAssertEqual(fetched.format, .png)
         XCTAssertEqual(fetched.width, 300)
 
         try await service.startDrawing(gameID: room)
