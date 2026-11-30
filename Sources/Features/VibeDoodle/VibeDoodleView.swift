@@ -400,16 +400,18 @@ struct VibeDoodleView: View {
                     }
                     .accessibilityIdentifier("doodle.stopCue")
             }
+
+            // The border belongs inside the square, not on the outer frame.
+            // In landscape the height limits the square while the outer frame
+            // stays 620 points wide; an overlay on that frame left a gap down
+            // each side of the canvas.
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(VibeTheme.vibeDoodle, lineWidth: 3)
+                // Decoration must never steal a touch from the canvas.
+                .allowsHitTesting(false)
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 620)
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(VibeTheme.vibeDoodle, lineWidth: 3)
-                // The border is decoration and must never steal a touch from
-                // the canvas, especially near its edges.
-                .allowsHitTesting(false)
-        }
         .padding(.vertical, 2)
     }
 
