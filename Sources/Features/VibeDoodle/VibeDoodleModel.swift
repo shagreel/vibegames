@@ -252,7 +252,7 @@ final class VibeDoodleModel: ObservableObject {
         guard service.isAvailable, hasName else { return }
 
         let gameID = GameCode.make()
-        let seed = SudokuGenerator.randomSeed()
+        let seed = DoodleWords.seed(avoiding: DoodleWordHistory().words)
 
         do {
             try await service.createGame(gameID: gameID,
@@ -375,7 +375,7 @@ final class VibeDoodleModel: ObservableObject {
         guard isHost, phase == .guessing, resultsReady,
               !isRestarting, let gameID = sharedGameID else { return }
 
-        var seed = SudokuGenerator.randomSeed()
+        var seed = DoodleWords.seed(avoiding: DoodleWordHistory().words)
         if seed == currentSeed { seed &+= 1 }
 
         isRestarting = true
@@ -498,6 +498,12 @@ final class VibeDoodleModel: ObservableObject {
             resultsReady = false
 
             if newSnapshot.drawStartedAt != drawingStartedAt {
+                if newSnapshot.drawStartedAt != nil, !words.isEmpty {
+                    // Remember the round on every device, not just the host's:
+                    // if this player hosts next time their history should know
+                    // what they have just drawn.
+                    DoodleWordHistory().remember(words)
+                }
                 resetDrawing()
                 drawingStartedAt = newSnapshot.drawStartedAt
             }

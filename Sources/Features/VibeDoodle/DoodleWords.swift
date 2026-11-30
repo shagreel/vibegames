@@ -107,6 +107,39 @@ enum DoodleWords {
         return Array(pool.prefix(min(count, pool.count)))
     }
 
+    /// A fresh seed whose words have not been drawn recently.
+    ///
+    /// Only the seed is shared with the room; every device still derives the
+    /// word order from it, so the round does not need to store a word list.
+    /// The host is the only caller. If the bank were ever too small to avoid
+    /// every recent word, the seed with the fewest repeats wins rather than
+    /// looping forever.
+    static func seed(avoiding recent: [String]) -> UInt32 {
+        let blocked = Set(recent)
+        guard !blocked.isEmpty else { return randomSeed() }
+
+        var bestSeed = randomSeed()
+        var fewestRepeats = Int.max
+
+        for _ in 0..<256 {
+            let candidate = randomSeed()
+            let repeats = draw(seed: candidate).reduce(into: 0) { count, word in
+                if blocked.contains(word) { count += 1 }
+            }
+            if repeats == 0 { return candidate }
+            if repeats < fewestRepeats {
+                fewestRepeats = repeats
+                bestSeed = candidate
+            }
+        }
+
+        return bestSeed
+    }
+
+    private static func randomSeed() -> UInt32 {
+        UInt32.random(in: 0...UInt32.max)
+    }
+
     /// Words that a table would accept for another word in this bank. These
     /// are synonyms, not categories: "bike" is a bicycle, but "fruit" is not an
     /// apple.

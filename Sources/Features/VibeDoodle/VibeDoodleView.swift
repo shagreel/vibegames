@@ -9,10 +9,18 @@ struct VibeDoodleView: View {
     @StateObject private var model = VibeDoodleModel()
 
     @State private var joinCode = ""
-    @State private var showingNamePrompt = false
-    @State private var showingSettings = false
-    @State private var showingGallery = false
+    @State private var activeSheet: DoodleSheet?
     @State private var pendingAction: (() -> Void)?
+
+    /// One sheet host, so the name prompt, Game Settings and the gallery
+    /// cannot try to present at the same time.
+    private enum DoodleSheet: String, Identifiable {
+        case name
+        case settings
+        case gallery
+
+        var id: String { rawValue }
+    }
 
     var body: some View {
         Group {
@@ -25,25 +33,26 @@ struct VibeDoodleView: View {
         }
         .vibeCanvas()
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showingNamePrompt) {
-            NamePromptView(accent: VibeTheme.vibeDoodle,
-                           symbol: "pencil.tip.crop.circle",
-                           message: "So the room knows whose drawing they are guessing.",
-                           identifierPrefix: "doodle") { chosen in
-                showingNamePrompt = false
-                if let chosen { model.submitName(chosen) }
-                let action = pendingAction
-                pendingAction = nil
-                action?()
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .name:
+                NamePromptView(accent: VibeTheme.vibeDoodle,
+                               symbol: "pencil.tip.crop.circle",
+                               message: "So the room knows whose drawing they are guessing.",
+                               identifierPrefix: "doodle") { chosen in
+                    activeSheet = nil
+                    if let chosen { model.submitName(chosen) }
+                    let action = pendingAction
+                    pendingAction = nil
+                    action?()
+                }
+            case .settings:
+                VibeDoodleSettingsView(model: model)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            case .gallery:
+                DoodleGalleryView(model: model)
             }
-        }
-        .sheet(isPresented: $showingSettings) {
-            VibeDoodleSettingsView(model: model)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingGallery) {
-            DoodleGalleryView(model: model)
         }
         .task {
             AppAnalytics.screen(.doodle)
@@ -187,6 +196,22 @@ struct VibeDoodleView: View {
                     GameCodeBadge(code: model.sharedGameID ?? "",
                                   identifier: "doodle.code",
                                   hint: "Everyone opens Vibe Doodle and joins with this code.")
+
+                    // Sharing belongs next to the code, not in the crowded
+                    // top-right corner. On iPad a ShareLink there swallowed
+                    // taps meant for the settings button beside it.
+                    ShareLink(item: model.shareText) {
+                        Label("Share code", systemImage: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(VibeTheme.primaryText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background {
+                                Capsule().fill(VibeTheme.surfaceStrong)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("doodle.share")
 
                     playersCard
 
@@ -381,6 +406,9 @@ struct VibeDoodleView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(VibeTheme.vibeDoodle, lineWidth: 3)
+                // The border is decoration and must never steal a touch from
+                // the canvas, especially near its edges.
+                .allowsHitTesting(false)
         }
         .padding(.vertical, 2)
     }
@@ -779,7 +807,7 @@ struct VibeDoodleView: View {
                     resultsCard
 
                     Button {
-                        showingGallery = true
+                        activeSheet = .gallery
                     } label: {
                         Label("Look at the drawings",
                               systemImage: "photo.on.rectangle.angled")
@@ -933,21 +961,14 @@ struct VibeDoodleView: View {
                           }
                       }) {
             SupportButton(game: .doodle)
-            GameSettingsButton(prefix: "doodle") { showingSettings = true }
-            if model.isShared {
-                ShareLink(item: model.shareText) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .buttonStyle(VibeIconButtonStyle())
-                .accessibilityLabel("Share game code")
-            }
+            GameSettingsButton(prefix: "doodle") { activeSheet = .settings }
         }
     }
 
     private func requireName(_ action: @escaping () -> Void) {
         guard model.hasName else {
             pendingAction = action
-            showingNamePrompt = true
+            activeSheet = .name
             return
         }
         action()

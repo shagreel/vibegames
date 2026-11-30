@@ -83,7 +83,8 @@ extension VibeDoodleUITests {
 
         let code = app.descendants(matching: .any)["doodle.code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: backendTimeout))
-        guard let room = RoomSetup.code(from: code.label) else {
+        guard let room = RoomSetup.code(from: code.label),
+              let host = RoomSetup.read(path: "doodle/\(room)/meta/host") as? String else {
             return XCTFail("Could not read the room code from \(code.label)")
         }
 
@@ -99,21 +100,23 @@ extension VibeDoodleUITests {
         wait(for: [ready], timeout: backendTimeout)
         start.tap()
 
+        // Wait for the live window itself. Waiting separately for the word, the
+        // cue and the canvas costs about a second each on an iPad simulator,
+        // which was enough to spend the whole four-second window before the
+        // drag started.
         let word = app.descendants(matching: .any)["doodle.word"].firstMatch
-        XCTAssertTrue(word.waitForExistence(timeout: 10))
-        let gotWord = expectation(for: NSPredicate(format: "label != 'GET READY'"),
-                                  evaluatedWith: word)
-        wait(for: [gotWord], timeout: 10)
-        let firstWord = word.label
-        XCTAssertFalse(firstWord.isEmpty)
-
         let cue = app.descendants(matching: .any)["doodle.cue"].firstMatch
-        XCTAssertTrue(cue.waitForExistence(timeout: 5))
-        XCTAssertEqual(cue.label, "DRAW")
+        let live = expectation(for: NSPredicate(format: "label == 'DRAW'"),
+                               evaluatedWith: cue)
+        wait(for: [live], timeout: 10)
 
         // Draw a short stroke on the canvas while the window is live.
         let canvas = app.descendants(matching: .any)["doodle.canvas"].firstMatch
-        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        XCTAssertTrue(canvas.exists)
+        XCTAssertTrue(canvas.isHittable, "the drawing canvas should be touchable")
+        let firstWord = word.label
+        XCTAssertFalse(firstWord.isEmpty)
+        XCTAssertNotEqual(firstWord, "GET READY")
         let from = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
         let to = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.65))
         from.press(forDuration: 0.1, thenDragTo: to)
@@ -123,6 +126,12 @@ extension VibeDoodleUITests {
         wait(for: [stopped], timeout: 9)
         XCTAssertTrue(app.descendants(matching: .any)["doodle.stopCue"].firstMatch.exists,
                       "the canvas should say STOP for the locked second")
+
+        let stored = RoomSetup.waitFor(path: "doodle/\(room)/drawings/\(host)/0") {
+            (($0 as? [String: Any])?["data"] as? String)?.count ?? 0 > 56
+        }
+        XCTAssertGreaterThan((((stored as? [String: Any])?["data"] as? String)?.count) ?? 0, 56,
+                             "the stroke on the canvas should have reached the room")
 
         let nextWord = expectation(for: NSPredicate(format: "label != %@", firstWord),
                                    evaluatedWith: word)

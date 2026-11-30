@@ -26,6 +26,24 @@ final class DoodleWordsTests: XCTestCase {
         XCTAssertNotEqual(DoodleWords.draw(seed: 1), DoodleWords.draw(seed: 2))
     }
 
+    func testANewSeedAvoidsTheWordsDrawnRecently() {
+        let recent = DoodleWords.draw(seed: 1234)
+            + DoodleWords.draw(seed: 5678)
+            + DoodleWords.draw(seed: 9012)
+        let seed = DoodleWords.seed(avoiding: recent)
+        let next = DoodleWords.draw(seed: seed)
+        XCTAssertTrue(Set(next).isDisjoint(with: recent),
+                      "a new round should not repeat the last three rounds")
+    }
+
+    func testTheSeedAvoidsRecentWordsWithoutRepeatingTheOldSeed() {
+        let recent = DoodleWords.draw(seed: 42)
+        let seed = DoodleWords.seed(avoiding: recent)
+        XCTAssertNotEqual(seed, 42)
+        XCTAssertEqual(DoodleWords.draw(seed: seed), DoodleWords.draw(seed: seed),
+                       "the chosen seed still deals a shared, stable order")
+    }
+
     func testGuessesIgnoreCaseSpacingAndPunctuation() {
         XCTAssertTrue(DoodleWords.matches("Ice Cream", "ice cream"))
         XCTAssertTrue(DoodleWords.matches("ice-cream!", "ice cream"))
@@ -52,6 +70,52 @@ final class DoodleWordsTests: XCTestCase {
         XCTAssertFalse(DoodleWords.matches("train", "rain"))
         XCTAssertFalse(DoodleWords.matches("car", "cat"))
         XCTAssertFalse(DoodleWords.matches("?", "dog"))
+    }
+}
+
+final class DoodleWordHistoryTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "DoodleWordHistoryTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    func testHistoryKeepsTheLastThreeRoundsNewestFirst() {
+        let history = DoodleWordHistory(defaults: defaults)
+        let rounds = (0..<4).map { round in
+            (0..<DoodleRules.wordCount).map { "word-\(round)-\($0)" }
+        }
+        for round in rounds {
+            history.remember(round)
+        }
+
+        XCTAssertEqual(history.words, Array(rounds[3] + rounds[2] + rounds[1]))
+        XCTAssertEqual(history.words.count, DoodleWordHistory.limit)
+        XCTAssertFalse(history.words.contains(rounds[0][0]))
+    }
+
+    func testRepeatedWordsAreStoredOnce() {
+        let history = DoodleWordHistory(defaults: defaults)
+        history.remember(["dog", "cat"])
+        history.remember(["cat", "fish"])
+        XCTAssertEqual(history.words, ["cat", "fish", "dog"])
+    }
+
+    func testResetClearsTheHistory() {
+        let history = DoodleWordHistory(defaults: defaults)
+        history.remember(["dog"])
+        history.reset()
+        XCTAssertTrue(history.words.isEmpty)
     }
 }
 
