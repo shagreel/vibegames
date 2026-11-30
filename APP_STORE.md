@@ -21,7 +21,7 @@ cannot be played by a reviewer with one device. Vibe Doodle can.
 | **Icon** | Rendered by `Tools/make_icon.swift`; there is a test that it is square, opaque and present |
 | **Widget** | First Player widget extension, with its own privacy manifest; no separate listing metadata |
 | **Screenshots** | `python3 Tools/appstore_shots.py "iPhone 17 Pro" iphone-6.3` and `… "iPad Pro 13-inch (M5)" ipad-13` |
-| **Version** | 1.1.0 (build 16), in `project.yml` |
+| **Version** | 1.1.0 (build 17), in `project.yml` |
 | **Devices** | iPhone **and** iPad (`TARGETED_DEVICE_FAMILY: "1,2"`), which is why an iPad screenshot set is required |
 | **Firebase configuration** | The Release archive is checked for `GoogleService-Info.plist` — without it the app builds, launches, plays solo and has no multiplayer at all |
 | **No in-app purchases** | Nothing to buy, no tip jar and no StoreKit configuration in the app; the product page carries no purchase |

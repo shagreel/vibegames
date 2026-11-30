@@ -32,6 +32,13 @@ final class VibeDoodleUITests: XCTestCase {
             return XCTFail("Could not read the room code from \(code.label)")
         }
 
+        let display = room.replacingOccurrences(of: "-", with: " ").uppercased()
+        let headerCode = app.staticTexts
+            .containing(NSPredicate(format: "label CONTAINS %@", "code \(display)"))
+            .firstMatch
+        XCTAssertTrue(headerCode.waitForExistence(timeout: 5),
+                      "the two-word room code should be in the header subtitle")
+
         let settings = app.buttons["doodle.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()

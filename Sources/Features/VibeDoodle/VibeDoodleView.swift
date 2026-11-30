@@ -950,7 +950,7 @@ struct VibeDoodleView: View {
 
     private func header(title: String, subtitle: String) -> some View {
         GameHeaderBar(title: title,
-                      subtitle: subtitle,
+                      subtitle: subtitleWithRoomCode(subtitle),
                       backIdentifier: "doodle.back",
                       backLabel: model.session == .lobby ? "Back to games" : "Leave game",
                       onBack: {
@@ -963,6 +963,15 @@ struct VibeDoodleView: View {
             SupportButton(game: .doodle)
             GameSettingsButton(prefix: "doodle") { activeSheet = .settings }
         }
+    }
+
+    /// The room code belongs in the header, as it does in every other game.
+    /// The two-word code is easiest to read out from there, and it stays on
+    /// screen through drawing and guessing instead of disappearing with the
+    /// lobby's code badge.
+    private func subtitleWithRoomCode(_ detail: String) -> String {
+        guard model.isShared, let id = model.sharedGameID else { return detail }
+        return "\(detail) · code \(GameCode.display(id))"
     }
 
     private func requireName(_ action: @escaping () -> Void) {
