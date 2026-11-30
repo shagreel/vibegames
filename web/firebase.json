@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "vibe-words-party",
     "public": "dist",
     "predeploy": [
       "npm run build"
