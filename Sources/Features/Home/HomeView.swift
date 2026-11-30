@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Hub screen: pick a game.
 struct HomeView: View {
@@ -7,6 +8,8 @@ struct HomeView: View {
 
     @State private var showingPreferences = false
     @State private var showingNamePrompt = false
+    @State private var games: [GameEntry] = GameOrder.load()
+    @State private var draggingGameID: String?
 
     /// Read through `PlayerIdentity` so a field of nothing but spaces counts as
     /// no name here too, rather than only where the games look.
@@ -17,8 +20,19 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                ForEach(GameEntry.all) { entry in
+                ForEach(games) { entry in
                     GameCard(entry: entry)
+                        // No handles and no edit mode: a long press lifts the
+                        // card, and dragging it over another card reorders
+                        // them. The order is saved as it changes.
+                        .onDrag {
+                            draggingGameID = entry.id
+                            return NSItemProvider(object: entry.id as NSString)
+                        }
+                        .onDrop(of: [UTType.text],
+                                delegate: GameDropDelegate(targetID: entry.id,
+                                                           games: $games,
+                                                           draggingGameID: $draggingGameID))
                 }
 
                 UtilitiesButton()
@@ -31,6 +45,9 @@ struct HomeView: View {
             .padding(.bottom, 40)
         }
         .vibeCanvas()
+        .onChange(of: games.map(\.id)) { _, _ in
+            GameOrder.save(games)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingPreferences) {
             PreferencesView()
@@ -161,5 +178,41 @@ struct GameCard: View {
                 identifier: "game.\(entry.id)",
                 hint: hint,
                 isAvailable: entry.isAvailable)
+    }
+}
+
+/// Reorders the hub as the dragged card passes over another one.
+///
+/// A drop delegate rather than a list edit mode: edit mode puts drag handles on
+/// every card, and the hub is meant to look exactly the same whether or not the
+/// player has discovered that the cards can be rearranged.
+private struct GameDropDelegate: DropDelegate {
+    let targetID: String
+    @Binding var games: [GameEntry]
+    @Binding var draggingGameID: String?
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingGameID,
+              draggingGameID != targetID,
+              let from = games.firstIndex(where: { $0.id == draggingGameID }),
+              let to = games.firstIndex(where: { $0.id == targetID }) else {
+            return
+        }
+
+        withAnimation(.snappy(duration: 0.2)) {
+            games.move(fromOffsets: IndexSet(integer: from),
+                       toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard draggingGameID != nil else { return nil }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard draggingGameID != nil else { return false }
+        draggingGameID = nil
+        return true
     }
 }

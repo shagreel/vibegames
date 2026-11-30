@@ -296,3 +296,44 @@ final class HomeUITests: XCTestCase {
         add(attachment)
     }
 }
+
+extension HomeUITests {
+    /// Reordering is deliberately invisible: no edit button and no handles. A
+    /// long press lifts a card, and the arrangement survives closing the app.
+    func testLongPressDragRearrangesTheGamesAndTheOrderSurvivesRelaunch() throws {
+        let app = XCUIApplication()
+        // Start from the catalog order whatever earlier runs left saved. The
+        // argument domain overrides the stored array without rewriting it.
+        app.launchArguments += ["-vibegames.gameOrder", ""]
+        app.launch(withName: "Tester")
+        dismissNamePromptIfPresent(app)
+
+        let five = app.descendants(matching: .any)["game.vibe-five"].firstMatch
+        let words = app.descendants(matching: .any)["game.vibe-words"].firstMatch
+        XCTAssertTrue(five.waitForExistence(timeout: 15), "the hub should list the games")
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        XCTAssertLessThan(five.frame.minY, words.frame.minY,
+                          "the default order should put Vibe Five first")
+
+        five.press(forDuration: 1.2, thenDragTo: words)
+
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, words.frame.minY > five.frame.minY {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertLessThan(words.frame.minY, five.frame.minY,
+                          "dragging Vibe Five past Word Vibe should move it down")
+
+        app.terminate()
+        let relaunched = XCUIApplication()
+        relaunched.launch(withName: "Tester")
+        dismissNamePromptIfPresent(relaunched)
+
+        let persistedFive = relaunched.descendants(matching: .any)["game.vibe-five"].firstMatch
+        let persistedWords = relaunched.descendants(matching: .any)["game.vibe-words"].firstMatch
+        XCTAssertTrue(persistedFive.waitForExistence(timeout: 15))
+        XCTAssertTrue(persistedWords.waitForExistence(timeout: 10))
+        XCTAssertLessThan(persistedWords.frame.minY, persistedFive.frame.minY,
+                          "the new order should still be there after a relaunch")
+    }
+}
