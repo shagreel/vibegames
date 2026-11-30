@@ -337,3 +337,31 @@ extension HomeUITests {
                           "the new order should still be there after a relaunch")
     }
 }
+
+extension HomeUITests {
+    func testTheNewBadgeIsOnlyOnGamesNotPlayedToCompletion() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-vibegames.completedGames", ""]
+        app.launch(withName: "Tester")
+        dismissNamePromptIfPresent(app)
+
+        let doodle = app.descendants(matching: .any)["game.vibe-doodle"].firstMatch
+        for _ in 0..<4 where !doodle.isHittable { app.swipeUp() }
+        XCTAssertTrue(doodle.waitForExistence(timeout: 15))
+        XCTAssertTrue(doodle.label.contains("NEW"),
+                      "Vibe Doodle should be flagged as new: \(doodle.label)")
+        attach(app, named: "75-new-game-badge")
+
+        app.terminate()
+        let completed = XCUIApplication()
+        completed.launchArguments += ["-vibegames.completedGames", "vibe-doodle"]
+        completed.launch(withName: "Tester")
+        dismissNamePromptIfPresent(completed)
+
+        let finishedDoodle = completed.descendants(matching: .any)["game.vibe-doodle"].firstMatch
+        for _ in 0..<4 where !finishedDoodle.isHittable { completed.swipeUp() }
+        XCTAssertTrue(finishedDoodle.waitForExistence(timeout: 15))
+        XCTAssertFalse(finishedDoodle.label.contains("NEW"),
+                       "a completed game should lose its NEW badge: \(finishedDoodle.label)")
+    }
+}

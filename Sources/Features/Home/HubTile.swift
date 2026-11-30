@@ -18,6 +18,8 @@ struct HubTile: View {
     var hint: String = ""
     /// Announced but not playable: dimmed, with a SOON badge, and no play mark.
     var isAvailable = true
+    /// Recently introduced and not yet finished on this device.
+    var isNew = false
 
     var body: some View {
         HStack(spacing: 16) {
@@ -37,6 +39,16 @@ struct HubTile: View {
                     Text(title)
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                         .foregroundStyle(VibeTheme.primaryText)
+
+                    if isNew, isAvailable {
+                        Text("NEW")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .kerning(1)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(gradient))
+                    }
 
                     if !isAvailable {
                         Text("SOON")

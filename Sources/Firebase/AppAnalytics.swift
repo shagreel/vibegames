@@ -129,6 +129,11 @@ enum AppAnalytics {
                            score: Int? = nil,
                            seconds: Int? = nil,
                            round: Int? = nil) {
+        // Every game reaches this once, and only when its own end has been
+        // reached. It is recorded before the analytics guard so a solo round
+        // played offline still clears the hub's NEW badge.
+        GameCompletionStore.markCompleted(game.rawValue)
+
         var parameters: [String: Any] = [
             "game_name": game.rawValue,
             "mode": mode.rawValue,

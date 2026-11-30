@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var showingNamePrompt = false
     @State private var games: [GameEntry] = GameOrder.load()
     @State private var draggingGameID: String?
+    @State private var completedGameIDs = GameCompletionStore.completed()
 
     /// Read through `PlayerIdentity` so a field of nothing but spaces counts as
     /// no name here too, rather than only where the games look.
@@ -21,7 +22,8 @@ struct HomeView: View {
                 header
 
                 ForEach(games) { entry in
-                    GameCard(entry: entry)
+                    GameCard(entry: entry,
+                             isNew: entry.isNew && !completedGameIDs.contains(entry.id))
                         // No handles and no edit mode: a long press lifts the
                         // card, and dragging it over another card reorders
                         // them. The order is saved as it changes.
@@ -47,6 +49,14 @@ struct HomeView: View {
         .vibeCanvas()
         .onChange(of: games.map(\.id)) { _, _ in
             GameOrder.save(games)
+        }
+        // A game is completed on another screen, so pick the result up when the
+        // hub comes back into view and take its NEW badge down then.
+        .onAppear {
+            completedGameIDs = GameCompletionStore.completed()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GameCompletionStore.didChange)) { _ in
+            completedGameIDs = GameCompletionStore.completed()
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingPreferences) {
@@ -156,6 +166,7 @@ struct HomeView: View {
 /// opens it. The look itself lives in `HubTile`.
 struct GameCard: View {
     let entry: GameEntry
+    let isNew: Bool
 
     var body: some View {
         if let route = entry.route {
@@ -177,7 +188,8 @@ struct GameCard: View {
                 gradient: entry.gradient,
                 identifier: "game.\(entry.id)",
                 hint: hint,
-                isAvailable: entry.isAvailable)
+                isAvailable: entry.isAvailable,
+                isNew: isNew)
     }
 }
 

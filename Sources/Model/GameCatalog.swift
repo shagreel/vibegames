@@ -20,6 +20,10 @@ struct GameEntry: Identifiable {
     let tagline: String
     let symbol: String
     let gradient: LinearGradient
+    /// Set this on a newly introduced game. The hub shows NEW until this
+    /// device has played the game to completion; once it is no longer new,
+    /// remove the flag so later installs do not treat it as recent.
+    var isNew = false
 
     var isAvailable: Bool { route != nil }
 
@@ -78,7 +82,8 @@ struct GameEntry: Identifiable {
             title: "Vibe Doodle",
             tagline: "Fifteen words. Three, four or five seconds each. Then guess the drawings.",
             symbol: "pencil.tip.crop.circle",
-            gradient: VibeTheme.vibeDoodle
+            gradient: VibeTheme.vibeDoodle,
+            isNew: true
         )
     ]
 }
