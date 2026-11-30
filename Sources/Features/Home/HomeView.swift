@@ -30,6 +30,12 @@ struct HomeView: View {
                         .onDrag {
                             draggingGameID = entry.id
                             return NSItemProvider(object: entry.id as NSString)
+                        } preview: {
+                            // The card moving under the finger was a second,
+                            // smaller copy of the card. The hub has no drag
+                            // chrome at all, so keep the preview invisible.
+                            Color.clear
+                                .frame(width: 1, height: 1)
                         }
                         .onDrop(of: [UTType.text],
                                 delegate: GameDropDelegate(targetID: entry.id,
@@ -45,6 +51,19 @@ struct HomeView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 40)
+        }
+        // A card dragged to the top edge lands at the very top, even when the
+        // list is scrolled and the first card is off screen. It exists only
+        // while a card is being dragged, so it never blocks the header.
+        .overlay(alignment: .top) {
+            if draggingGameID != nil {
+                Color.clear
+                    .frame(height: 72)
+                    .contentShape(Rectangle())
+                    .onDrop(of: [UTType.text],
+                            delegate: MoveToTopDropDelegate(games: $games,
+                                                            draggingGameID: $draggingGameID))
+            }
         }
         .vibeCanvas()
         .onChange(of: games.map(\.id)) { _, _ in
@@ -226,5 +245,42 @@ private struct GameDropDelegate: DropDelegate {
         guard draggingGameID != nil else { return false }
         draggingGameID = nil
         return true
+    }
+}
+
+/// The top-edge target: a card dropped there goes to the front of the list.
+///
+/// Without it, reaching the top meant dropping exactly on the first card. When
+/// the list is scrolled that card may not be on screen at all, which is why a
+/// card could not be moved to the very top.
+private struct MoveToTopDropDelegate: DropDelegate {
+    @Binding var games: [GameEntry]
+    @Binding var draggingGameID: String?
+
+    func dropEntered(info: DropInfo) {
+        moveToTop()
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard draggingGameID != nil else { return nil }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard draggingGameID != nil else { return false }
+        moveToTop()
+        draggingGameID = nil
+        return true
+    }
+
+    private func moveToTop() {
+        guard let draggingGameID,
+              let from = games.firstIndex(where: { $0.id == draggingGameID }),
+              from > 0 else {
+            return
+        }
+        withAnimation(.snappy(duration: 0.2)) {
+            games.move(fromOffsets: IndexSet(integer: from), toOffset: 0)
+        }
     }
 }

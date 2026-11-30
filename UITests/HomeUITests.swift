@@ -365,3 +365,33 @@ extension HomeUITests {
                        "a completed game should lose its NEW badge: \(finishedDoodle.label)")
     }
 }
+
+extension HomeUITests {
+    func testDraggingToTheTopEdgePutsAGameFirst() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-vibegames.gameOrder", ""]
+        app.launch(withName: "Tester")
+        dismissNamePromptIfPresent(app)
+
+        let five = app.descendants(matching: .any)["game.vibe-five"].firstMatch
+        let doodle = app.descendants(matching: .any)["game.vibe-doodle"].firstMatch
+        XCTAssertTrue(five.waitForExistence(timeout: 15))
+        XCTAssertTrue(doodle.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !doodle.isHittable { app.swipeUp() }
+        XCTAssertTrue(doodle.isHittable, "Doodle should be reachable after scrolling")
+
+        let start = doodle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
+        start.press(forDuration: 1.2, thenDragTo: end,
+                    withVelocity: .slow, thenHoldForDuration: 0.5)
+
+        for _ in 0..<6 { app.swipeDown() }
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline, doodle.frame.minY > five.frame.minY {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertLessThan(doodle.frame.minY, five.frame.minY,
+                          "a drop at the top edge should put the game first")
+    }
+}
+
