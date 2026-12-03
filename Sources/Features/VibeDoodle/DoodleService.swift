@@ -343,6 +343,18 @@ final class DoodleService {
         try await reference.onDisconnectRemoveValue()
     }
 
+    /// Writes a name the room is missing.
+    ///
+    /// Anybody in the room can do this from what `players` already says, which
+    /// is what heals a room whose players joined before their client wrote
+    /// `names` — or a tab that has been open since before that existed. Without
+    /// it, a room only started remembering names at the moment everybody
+    /// happened to reconnect.
+    func rememberName(gameID: String, shortID: String, name: String) async throws {
+        guard let reference = gameReference(gameID)?.child("names").child(shortID) else { return }
+        try await reference.setValue(name)
+    }
+
     /// The name the room remembers for a player, present or not.
     ///
     /// Presence comes off the roster when somebody leaves; this is the memory
@@ -410,7 +422,10 @@ final class DoodleService {
                        drawing: DoodleDrawing) async throws {
         guard let reference = gameReference(gameID) else { return }
         let short = Self.shortID(playerID: playerID, gameID: gameID)
-        guard let png = DoodleImage.pngData(from: drawing) else {
+        // Fitted to the room's limit here rather than refused: a drawing that
+        // is too large is a drawing the room never gets, and no retry fixes a
+        // size.
+        guard let png = DoodleImage.uploadPNG(from: drawing) else {
             throw DoodleFailure.badDrawing
         }
         let data = png.base64EncodedString()

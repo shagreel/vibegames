@@ -117,6 +117,9 @@ final class VibeDoodleModel: ObservableObject {
     private var lastBeepSecond = 4
     private var isMarkingDrawingDone = false
     private var didMarkDrawingDone = false
+    /// Players whose name this device has already offered the room, so a
+    /// snapshot that keeps arriving does not keep writing.
+    private var offeredNames: Set<String> = []
     private var drawingFinished = false
     private var finishTask: Task<Void, Never>?
     private var didMarkGuessingDone = false
@@ -413,6 +416,7 @@ final class VibeDoodleModel: ObservableObject {
     }
 
     private func tearDownRoom() {
+        offeredNames = []
         if let gameID = sharedGameID {
             drawingStore.clear(gameID: gameID)
         }
@@ -483,6 +487,7 @@ final class VibeDoodleModel: ObservableObject {
     private func apply(_ newSnapshot: DoodleSnapshot) {
         let previous = snapshot
         snapshot = newSnapshot
+        offerMissingNames(from: newSnapshot)
 
         if let seed = newSnapshot.seed, seed != currentSeed {
             currentSeed = seed
@@ -524,6 +529,12 @@ final class VibeDoodleModel: ObservableObject {
             }
 
         case .guessing:
+            // A natural moment to try again: whatever is still on disk gets
+            // one more chance as the room moves on, whether or not the
+            // connection dropped.
+            if previous.phase != .guessing {
+                retryPendingUploads()
+            }
             stopDrawingClock()
             if previous.phase != .guessing {
                 SoundEngine.shared.deactivate()
@@ -537,6 +548,25 @@ final class VibeDoodleModel: ObservableObject {
             }
             updateResultsIfDone()
             syncGuess()
+        }
+    }
+
+    /// Gives the room the names it is missing for the players in it.
+    ///
+    /// A client that joined before `names` existed never wrote one, and a room
+    /// whose web players came and went then showed their short ids for the rest
+    /// of the evening. Whoever is in the room can fill this in from `players`,
+    /// so one updated device repairs it for everybody.
+    private func offerMissingNames(from snapshot: DoodleSnapshot) {
+        guard let gameID = sharedGameID else { return }
+        for (player, entry) in snapshot.players
+        where snapshot.names[player] == nil && !offeredNames.contains(player) {
+            offeredNames.insert(player)
+            Task { [weak self] in
+                try? await self?.service.rememberName(gameID: gameID,
+                                                      shortID: player,
+                                                      name: entry.name)
+            }
         }
     }
 

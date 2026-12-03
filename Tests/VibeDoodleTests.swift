@@ -62,6 +62,22 @@ final class DoodleWordsTests: XCTestCase {
         XCTAssertTrue(DoodleWords.matches("giraf", "giraffe"))
     }
 
+    /// The note was "abbreviations should work as a valid guess": a dinosaur
+    /// drawn is not lost to "dino", which is how the word is said.
+    func testShortFormsOfLongWordsAreAccepted() {
+        XCTAssertTrue(DoodleWords.matches("dino", "dinosaur"))
+        XCTAssertTrue(DoodleWords.matches("melon", "watermelon"))
+        XCTAssertTrue(DoodleWords.matches("heli", "helicopter"))
+        XCTAssertTrue(DoodleWords.matches("broc", "broccoli"))
+        XCTAssertTrue(DoodleWords.matches("skate", "skateboard"))
+        XCTAssertTrue(DoodleWords.matches("lolly", "lollipop"))
+
+        // Four letters is the floor: a stub that could be anything is not a
+        // guess, it is a guess at a guess.
+        XCTAssertFalse(DoodleWords.matches("din", "dinosaur"))
+        XCTAssertFalse(DoodleWords.matches("bro", "broccoli"))
+    }
+
     /// Close is not the same as a synonym: a category word and a different
     /// bank word must not score.
     func testCategoriesAndOtherBankWordsAreNotAccepted() {
@@ -69,6 +85,8 @@ final class DoodleWordsTests: XCTestCase {
         XCTAssertFalse(DoodleWords.matches("house", "horse"))
         XCTAssertFalse(DoodleWords.matches("train", "rain"))
         XCTAssertFalse(DoodleWords.matches("car", "cat"))
+        // "star" is a drawing of its own, so it cannot also be a starfish.
+        XCTAssertFalse(DoodleWords.matches("star", "starfish"))
         XCTAssertFalse(DoodleWords.matches("?", "dog"))
     }
 }
@@ -127,6 +145,57 @@ final class DoodleDrawingTests: XCTestCase {
                                   width: 300, height: 300)
         XCTAssertTrue(DoodleImage.isBlank(empty))
         XCTAssertTrue(DoodleImage.isBlank(DoodleDrawing(data: Data(), width: 300, height: 300)))
+    }
+
+    /// The note: "The iPad did not send all the images and the retry never sent
+    /// it either." A picture over the room's limit is refused on every attempt,
+    /// so the upload has to fit it — a dense drawing at the old 2x render can
+    /// reach the limit on its own.
+    func testAnOversizedDrawingIsShrunkToWhatTheRoomWillTake() throws {
+        // Noise, because it is the least compressible picture there is: this is
+        // the worst case, and it must still get through.
+        let side = 1240
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let noisy = UIGraphicsImageRenderer(size: CGSize(width: side, height: side),
+                                            format: format).image { context in
+            var generator = SeededGenerator(seed: 12_345)
+            for _ in 0..<24_000 {
+                let x = CGFloat(UInt32.random(in: 0..<UInt32(side), using: &generator))
+                let y = CGFloat(UInt32.random(in: 0..<UInt32(side), using: &generator))
+                UIColor(red: .random(in: 0...1, using: &generator),
+                        green: .random(in: 0...1, using: &generator),
+                        blue: .random(in: 0...1, using: &generator),
+                        alpha: 1).setFill()
+                context.fill(CGRect(x: x, y: y, width: 6, height: 6))
+            }
+        }
+        let png = try XCTUnwrap(noisy.pngData())
+        XCTAssertGreaterThan(png.base64EncodedString().count, 380_000,
+                             "the fixture should start out too large for the room")
+
+        let drawing = DoodleDrawing(data: png, width: Double(side), height: Double(side),
+                                    format: .png)
+        let fitted = try XCTUnwrap(DoodleImage.uploadPNG(from: drawing))
+        XCTAssertLessThanOrEqual(fitted.base64EncodedString().count, 380_000)
+        XCTAssertNotNil(UIImage(data: fitted), "and it should still be a picture")
+    }
+
+    func testASmallDrawingIsSentAsItIs() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 60),
+                                            format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 60, height: 60))
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 20, y: 20, width: 20, height: 20))
+        }
+        let png = try XCTUnwrap(small.pngData())
+        let drawing = DoodleDrawing(data: png, width: 60, height: 60, format: .png)
+
+        XCTAssertEqual(DoodleImage.uploadPNG(from: drawing), png,
+                       "nothing to shrink, so nothing is re-encoded")
     }
 
     func testAPNGRoundTripIsRenderedAndBlankIsRecognised() {

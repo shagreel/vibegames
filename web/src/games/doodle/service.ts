@@ -223,6 +223,17 @@ async function hasProgress(gameId: string, playerId: string): Promise<boolean> {
   return checks.some((snapshot) => snapshot.exists());
 }
 
+/**
+ * Writes a name the room is missing, for a player who is in it.
+ *
+ * Anybody can do this from what `players` already says, which heals a room
+ * whose players joined before their client wrote `names`, or a tab that has
+ * been open since before that existed.
+ */
+export async function rememberName(gameId: string, playerId: string, name: string): Promise<void> {
+  await set(ref(database, `doodle/${gameId}/names/${shortId(playerId, gameId)}`), name);
+}
+
 export function removePresence(gameId: string, playerId: string): void {
   void remove(playerRef(gameId, playerId)).catch(() => undefined);
 }

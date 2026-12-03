@@ -182,11 +182,71 @@ enum DoodleImage {
         }
     }
 
-    /// The bytes that go into the room. PencilKit is rendered once, here; the
-    /// room itself only ever stores PNG for new drawings.
-    static func pngData(from drawing: DoodleDrawing) -> Data? {
-        if drawing.format == .png { return drawing.data }
-        return render(drawing)?.pngData()
+    /// The same bytes, guaranteed to be a size the room will take.
+    ///
+    /// The database refuses a drawing whose base64 is over about 400,000
+    /// characters, and a refusal is not something a retry can fix — which is
+    /// how a player came to report "the iPad did not send all the images and
+    /// the retry never sent it either". A dense picture at the old 2x render
+    /// can reach that on its own; the fix is to shrink it here rather than
+    /// hand the room something it will not accept.
+    ///
+    /// Renders at the canvas size first (1x, not the 2x the gallery's full-size
+    /// view used), then halves the pixels until it fits.
+    static func uploadPNG(from drawing: DoodleDrawing,
+                          maxBase64Length: Int = 380_000) -> Data? {
+        // Encoded once: PNG data is already as small as it is going to be.
+        if drawing.format == .png,
+           drawing.data.base64EncodedString().count <= maxBase64Length {
+            return drawing.data
+        }
+
+        guard var image = pngImage(drawing) else { return nil }
+        var dimension = max(image.size.width, image.size.height)
+
+        while true {
+            if let data = image.pngData(),
+               data.base64EncodedString().count <= maxBase64Length {
+                return data
+            }
+            // Small enough for a drawing to still be worth guessing.
+            guard dimension > 320 else { return nil }
+            let scale = 0.75
+            dimension *= scale
+            image = resized(image, scale: scale)
+        }
+    }
+
+    /// The drawing as an image, rendered at the canvas size rather than 2x.
+    private static func pngImage(_ drawing: DoodleDrawing) -> UIImage? {
+        if drawing.format == .png { return UIImage(data: drawing.data) }
+        guard let pencil = try? PKDrawing(data: drawing.data) else { return nil }
+        let width = max(CGFloat(drawing.width), 1)
+        let height = max(CGFloat(drawing.height), 1)
+        let size = CGSize(width: width, height: height)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            pencil.image(from: CGRect(origin: .zero, size: size), scale: 1)
+                .draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    private static func resized(_ image: UIImage, scale: CGFloat) -> UIImage {
+        let size = CGSize(width: max(1, image.size.width * scale),
+                          height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
     }
 
     private static func isBlankPNG(_ data: Data) -> Bool {

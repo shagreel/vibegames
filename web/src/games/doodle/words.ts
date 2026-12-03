@@ -61,6 +61,24 @@ const aliases: Record<string, string[]> = {
   house: ['home'],
   'teddy bear': ['teddy'],
   'magnifying glass': ['magnifier'],
+
+  // Short forms: the note was "abbreviations should work as a valid guess".
+  dinosaur: ['dino'],
+  helicopter: ['heli', 'chopper'],
+  submarine: ['sub'],
+  skateboard: ['skate', 'board'],
+  telescope: ['scope'],
+  lollipop: ['lolly'],
+  watermelon: ['melon'],
+  strawberry: ['berry'],
+  broccoli: ['broc'],
+  headphones: ['headphone', 'earphones'],
+  snowflake: ['flake'],
+  mushroom: ['shroom'],
+  jellyfish: ['jelly'],
+  windmill: ['mill'],
+  campfire: ['camp'],
+  'hot air balloon': ['blimp'],
 };
 
 function pluralForms(word: string): string[] {
@@ -110,6 +128,14 @@ export function matches(guess: string, answer: string): boolean {
   const accepted = acceptedAnswers(answer);
   if (accepted.has(typed)) return true;
   if (knownAnswers.has(typed)) return false;
+
+  // An abbreviation: the start of a long word, which is how people say them
+  // ("dino", "broc"). Four letters is enough to mean something; a guess that is
+  // another word in the bank was refused just above.
+  if (typed.length >= 4
+    && Array.from(accepted).some((candidate) => candidate.length >= 6 && candidate.startsWith(typed))) {
+    return true;
+  }
   if (typed.length < 5) return false;
 
   for (const candidate of accepted) {

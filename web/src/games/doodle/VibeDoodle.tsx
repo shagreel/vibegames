@@ -25,6 +25,7 @@ import {
   seedAvoiding,
   type DoodleMoment,
 } from './words';
+import { fitDrawing } from './drawingSize';
 import { makePlan, sequence, type DoodlePlan } from './plan';
 import {
   clearDrawings,
@@ -52,6 +53,7 @@ import {
   startDrawing,
   startGuessing,
   nameOf,
+  rememberName,
   submitGuess,
   uploadDrawing,
   type DoodleSnapshot,
@@ -355,6 +357,19 @@ function VibeDoodle() {
     return () => removePresence(gameId, id);
   }, [gameId, id]);
 
+  // Fill in names the room is missing for the players in it. A client that
+  // joined before `names` existed never wrote one, and a room whose web players
+  // came and went then showed their short ids for the rest of the evening.
+  const offeredNames = useRef(new Set<string>());
+  useEffect(() => {
+    if (!gameId) return;
+    for (const [player, name] of Object.entries(snapshot.players)) {
+      if (snapshot.names[player] || offeredNames.current.has(player)) continue;
+      offeredNames.current.add(player);
+      void rememberName(gameId, player, name).catch(() => undefined);
+    }
+  }, [gameId, snapshot.players, snapshot.names]);
+
   // A round is remembered locally when it starts: the host uses it to avoid
   // dealing the same words next time.
   useEffect(() => {
@@ -387,7 +402,7 @@ function VibeDoodle() {
     // `uploadWord` is rebuilt every render; the room and the round are what
     // matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, snapshot.seed]);
+  }, [gameId, snapshot.seed, snapshot.phase]);
 
   // Draw one word at a time, and upload the picture as the word locks. The
   // canvas is exported synchronously, before the next word clears it.
@@ -545,13 +560,16 @@ function VibeDoodle() {
     const seed = snapshot.seed;
     uploadedWords.current.add(word);
 
-    // The picture is safe on this device before the network is asked for
-    // anything. Being finished is a local fact: the room must not wait on an
-    // upload, which is exactly what left a whole room waiting on one lost
-    // picture. The uploads catch up on their own.
-    saveDrawing(gameId, seed, word, dataURL);
+    // Being finished is a local fact: the room must not wait on an upload,
+    // which is exactly what left a whole room waiting on one lost picture.
     if (uploadedWords.current.size === WORD_COUNT) markDrawingFinished();
-    uploadWord(word, dataURL, seed);
+    void (async () => {
+      // Shrunk before it is stored or sent: the room refuses a picture over its
+      // size limit, and a refusal is not something a retry can fix.
+      const fitted = await fitDrawing(dataURL);
+      saveDrawing(gameId, seed, word, fitted);
+      uploadWord(word, fitted, seed);
+    })();
   }
 
   /** Sends one picture, backing off rather than giving up at the first miss. */
@@ -844,6 +862,12 @@ function VibeDoodle() {
                   maxLength={60}
                   disabled={Boolean(guessResult)}
                   autoComplete="off"
+                  // A guess is a word, not a sentence: autocorrect used to
+                  // rewrite a correctly spelt guess into a different word on
+                  // the way in, and there is no way back from that.
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
                 <button
                   type="submit"

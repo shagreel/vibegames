@@ -10,6 +10,7 @@ import {
 import { artistRepeats, makePlan, sequence } from '../games/doodle/plan';
 import { standings, type DoodleGuess } from '../games/doodle/scoring';
 import { nameOf, snapshotFrom } from '../games/doodle/service';
+import { base64Length, fitsRoom } from '../games/doodle/drawingSize';
 import {
   clearDrawings,
   loadDrawing,
@@ -40,6 +41,26 @@ describe('the Doodle word bank and matching', () => {
     expect(matches('giraf', 'giraffe')).toBe(true);
     expect(matches('bycicle', 'bicycle')).toBe(true);
     expect(matches('bicylce', 'bicycle')).toBe(true);
+  });
+
+  it('accepts how people actually say a long word', () => {
+    // The note: "abbreviations should work as a valid guess."
+    expect(matches('dino', 'dinosaur')).toBe(true);
+    expect(matches('melon', 'watermelon')).toBe(true);
+    expect(matches('heli', 'helicopter')).toBe(true);
+    expect(matches('broc', 'broccoli')).toBe(true);
+    expect(matches('skate', 'skateboard')).toBe(true);
+  });
+
+  it('does not accept a stub that could be anything', () => {
+    expect(matches('din', 'dinosaur')).toBe(false);
+    expect(matches('wat', 'watermelon')).toBe(false);
+  });
+
+  it('still refuses another word in the bank', () => {
+    // "star" is a drawing of its own, so it cannot also be a starfish — that
+    // rule comes before the abbreviation one.
+    expect(matches('star', 'starfish')).toBe(false);
   });
 
   it('does not accept a category or another bank word', () => {
@@ -224,5 +245,28 @@ describe('the Doodle pictures kept on the device', () => {
 
     localStorage.setItem('vibe-doodle-drawings:tram-puff:2', '{"0": 42}');
     expect(pendingDrawings('tram-puff', 2)).toEqual({});
+  });
+});
+
+/**
+ * The room refuses a picture over its size limit, and no retry can fix a size.
+ * The upload shrinks rather than throws, which starts with knowing whether it
+ * has to.
+ */
+describe('the Doodle drawing size', () => {
+  const png = (bytes: number) => `data:image/png;base64,${'A'.repeat(bytes)}`;
+
+  it('measures the picture rather than the prefix', () => {
+    expect(base64Length(png(10))).toBe(10);
+  });
+
+  it('knows when the room will refuse it', () => {
+    expect(fitsRoom(png(100))).toBe(true);
+    expect(fitsRoom(png(500_000))).toBe(false);
+  });
+
+  it('treats the limit as exclusive above, not below', () => {
+    expect(fitsRoom(png(460_000))).toBe(true);
+    expect(fitsRoom(png(460_001))).toBe(false);
   });
 });

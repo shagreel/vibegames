@@ -154,6 +154,26 @@ enum DoodleWords {
         "house": ["home"],
         "teddy bear": ["teddy"],
         "magnifying glass": ["magnifier"],
+
+        // Short forms. The note was "abbreviations should work as a valid
+        // guess": somebody drawing a dinosaur should not lose the point to
+        // "dino", which is how the word is said out loud.
+        "dinosaur": ["dino"],
+        "helicopter": ["heli", "chopper"],
+        "submarine": ["sub"],
+        "skateboard": ["skate", "board"],
+        "telescope": ["scope"],
+        "lollipop": ["lolly"],
+        "watermelon": ["melon"],
+        "strawberry": ["berry"],
+        "broccoli": ["broc"],
+        "headphones": ["headphone", "earphones"],
+        "snowflake": ["flake"],
+        "mushroom": ["shroom"],
+        "jellyfish": ["jelly"],
+        "windmill": ["mill"],
+        "campfire": ["camp"],
+        "hot air balloon": ["blimp"],
     ]
 
     /// What a typed guess is compared as.
@@ -208,6 +228,15 @@ enum DoodleWords {
         let accepted = acceptedAnswers(for: answer)
         if accepted.contains(typed) { return true }
         if knownAnswers.contains(typed) { return false }
+
+        // An abbreviation: the start of a long word, which is how people say
+        // them ("dino", "broc", "skel"). Four letters is enough to mean
+        // something and short enough to be how somebody speaks; a shorter
+        // guess could be anything, and a guess that is another word in the
+        // bank has already been refused above.
+        if typed.count >= 4, accepted.contains(where: { $0.count >= 6 && $0.hasPrefix(typed) }) {
+            return true
+        }
 
         guard typed.count >= 5 else { return false }
 
