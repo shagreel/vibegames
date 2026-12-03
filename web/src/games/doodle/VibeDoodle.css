@@ -132,20 +132,6 @@
   text-align: center;
 }
 
-.doodle__cue {
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  background: #ee3b5b;
-  color: white;
-  font-size: 0.7rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-
-.doodle__cue[data-live='true'] {
-  background: #2da65d;
-}
-
 .doodle__canvas-wrap {
   position: relative;
   width: min(100%, 620px);

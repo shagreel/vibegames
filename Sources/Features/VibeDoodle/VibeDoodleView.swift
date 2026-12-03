@@ -312,34 +312,20 @@ struct VibeDoodleView: View {
                     banner(error, symbol: "exclamationmark.triangle.fill", tint: VibeTheme.warn)
                 }
 
-                ZStack {
-                    Text(model.currentWord?.uppercased() ?? "GET READY")
-                        .font(.system(size: 30, weight: .black, design: .rounded))
-                        .foregroundStyle(VibeTheme.primaryText)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("doodle.word")
-
-                    HStack {
-                        Spacer(minLength: 0)
-                        Text(model.isDrawingWindow ? "DRAW" : "STOP")
-                            .font(.system(size: 12, weight: .black, design: .rounded))
-                            .kerning(1.2)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .background {
-                                Capsule().fill(model.isDrawingWindow
-                                               ? Color(red: 0.18, green: 0.66, blue: 0.36)
-                                               : VibeTheme.danger)
-                            }
-                            .accessibilityIdentifier("doodle.cue")
-                    }
-                }
-                .frame(maxWidth: 620)
-                .padding(.horizontal, 44)
+                // The word, on its own. A DRAW/STOP pill used to sit in the
+                // corner of this row, and a long word ran underneath it. The
+                // locked state is already shown by the STOP screen over the
+                // canvas, so the pill was saying the same thing twice and
+                // costing the word its room.
+                Text(model.currentWord?.uppercased() ?? "GET READY")
+                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .foregroundStyle(VibeTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: 620)
+                    .padding(.horizontal, 44)
+                    .accessibilityIdentifier("doodle.word")
 
                 canvasCard
                 progressDots

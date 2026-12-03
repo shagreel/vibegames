@@ -795,10 +795,9 @@ function VibeDoodle() {
       {phase === 'drawing' && !isMyDrawingDone && (
         <main className="doodle__play">
           <div className="doodle__wordline">
+            {/* No DRAW/STOP pill: a long word ran underneath it, and the
+                locked state is already the STOP screen over the canvas. */}
             <h2>{activeWord == null ? 'GET READY' : words[activeWord]?.toUpperCase()}</h2>
-            <span className="doodle__cue" data-live={isLive}>
-              {isLive ? 'DRAW' : 'STOP'}
-            </span>
           </div>
           <div className="doodle__canvas-wrap" data-locked={!isLive}>
             <DoodleCanvas ref={canvasRef} disabled={!isLive} />
