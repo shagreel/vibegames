@@ -41,6 +41,19 @@ final class VibeDoodleUITests: XCTestCase {
 
         let settings = app.buttons["doodle.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
+
+        // Sharing is the header's, as it is in every other game: the same bare
+        // icon, in the corner beside the heart and the settings sliders. It is
+        // not a capsule of its own down beside the code, which is where Doodle
+        // used to keep it.
+        let share = app.buttons["doodle.share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10),
+                      "the header should carry the same share button as the other games")
+        XCTAssertEqual(share.frame.midY, settings.frame.midY, accuracy: 8,
+                       "the share button belongs in the header row, not below it")
+        XCTAssertLessThan(share.frame.maxX, app.frame.maxX + 1,
+                          "the corner is hard right, so share never runs off screen")
+
         settings.tap()
 
         let four = app.buttons["doodle.drawSeconds.4"]

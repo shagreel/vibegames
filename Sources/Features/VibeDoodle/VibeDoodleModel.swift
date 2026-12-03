@@ -92,6 +92,7 @@ final class VibeDoodleModel: ObservableObject {
     // MARK: Private
 
     private let service = DoodleService.shared
+    private let drawingStore = DoodleDrawingStore()
     private var observation: DoodleObservation?
     private var offsetHandle: DatabaseHandle?
     private var serverOffset: TimeInterval = 0
@@ -115,6 +116,7 @@ final class VibeDoodleModel: ObservableObject {
     private var capturedDrawings: [Int: DoodleDrawing] = [:]
     private var lastBeepSecond = 4
     private var isMarkingDrawingDone = false
+    private var didMarkDrawingDone = false
     private var drawingFinished = false
     private var finishTask: Task<Void, Never>?
     private var didMarkGuessingDone = false
@@ -231,10 +233,6 @@ final class VibeDoodleModel: ObservableObject {
     var myStanding: DoodleStanding? {
         guard let me = myShortID else { return nil }
         return results.first { $0.playerID == me }
-    }
-
-    var shareText: String {
-        GameInvite.text(game: .doodle, code: sharedGameID ?? "")
     }
 
     // MARK: - Name
@@ -415,6 +413,9 @@ final class VibeDoodleModel: ObservableObject {
     }
 
     private func tearDownRoom() {
+        if let gameID = sharedGameID {
+            drawingStore.clear(gameID: gameID)
+        }
         drawingTask?.cancel(); drawingTask = nil
         finishTask?.cancel(); finishTask = nil
         for task in uploadTasks.values { task.cancel() }
@@ -458,16 +459,20 @@ final class VibeDoodleModel: ObservableObject {
         isSubmittingGuess = false
         guessResult = nil
         guessText = ""
-        resetDrawing()
+        resetDrawing(clearSaved: true)
     }
 
     private func beginObserving(gameID: String) {
         service.stopObserving(observation)
         observation = service.observe(gameID: gameID,
                                       playerID: PlayerIdentity.id,
-                                      name: playerName) { [weak self] snapshot in
+                                      name: playerName,
+                                      onChange: { [weak self] snapshot in
             self?.apply(snapshot)
-        }
+        },
+                                      onReconnect: { [weak self] in
+            self?.retryPendingUploads()
+        })
         offsetHandle = service.observeServerOffset { [weak self] offset in
             self?.serverOffset = offset
         }
@@ -504,7 +509,7 @@ final class VibeDoodleModel: ObservableObject {
                     // what they have just drawn.
                     DoodleWordHistory().remember(words)
                 }
-                resetDrawing()
+                resetDrawing(clearSaved: drawingStartedAt != nil)
                 drawingStartedAt = newSnapshot.drawStartedAt
             }
             if newSnapshot.drawStartedAt != nil {
@@ -556,7 +561,10 @@ final class VibeDoodleModel: ObservableObject {
         canvas.isEnabled = false
     }
 
-    private func resetDrawing() {
+    private func resetDrawing(clearSaved: Bool = false) {
+        if clearSaved, let gameID = sharedGameID {
+            drawingStore.clear(gameID: gameID)
+        }
         stopDrawingClock()
         for task in uploadTasks.values { task.cancel() }
         uploadTasks = [:]
@@ -574,6 +582,7 @@ final class VibeDoodleModel: ObservableObject {
         isFinishingDrawing = false
         drawingPhaseComplete = false
         isMarkingDrawingDone = false
+        didMarkDrawingDone = false
         drawingFinished = false
         finishTask?.cancel()
         finishTask = nil
@@ -685,6 +694,11 @@ final class VibeDoodleModel: ObservableObject {
         isWaitingForStroke = false
         finishedWords.insert(word)
         capturedDrawings[word] = drawing
+        // The player's own copy, written before the network is asked for
+        // anything: a picture that has been drawn cannot be lost to a socket.
+        if let gameID = sharedGameID {
+            drawingStore.save(drawing, gameID: gameID, word: word)
+        }
         upload(word: word, drawing: drawing)
     }
 
@@ -703,8 +717,16 @@ final class VibeDoodleModel: ObservableObject {
 
         uploadTasks[word]?.cancel()
         uploadTasks[word] = Task { [weak self] in
-            for attempt in 0..<8 {
+            // Retries back off instead of hammering a connection that has just
+            // gone away: a phone that loses signal for a minute is the normal
+            // case here, not the exceptional one.
+            let delays: [UInt64] = [0, 1, 2, 4, 8, 15, 30, 30, 30, 30]
+            for (attempt, delay) in delays.enumerated() {
                 if Task.isCancelled { return }
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                    if Task.isCancelled { return }
+                }
                 do {
                     try await service.uploadDrawing(gameID: gameID,
                                                     playerID: playerID,
@@ -713,14 +735,45 @@ final class VibeDoodleModel: ObservableObject {
                     guard !Task.isCancelled else { return }
                     self?.savedWords.insert(word)
                     self?.savedCount = self?.savedWords.count ?? 0
+                    // The room has it now, so the local copy has done its job.
+                    self?.drawingStore.delete(gameID: gameID, word: word)
                     return
                 } catch {
-                    if attempt == 7 {
-                        self?.errorMessage = "A drawing could not be saved. Check the connection and try again."
-                        return
+                    if attempt == delays.count - 1 {
+                        // Kept on disk and retried on the next connection; the
+                        // room has already been told this player is done, so
+                        // this is a note, not a wait.
+                        self?.errorMessage = "A drawing is still waiting to be sent. It is saved on this phone."
                     }
-                    try? await Task.sleep(nanoseconds: 750_000_000)
                 }
+            }
+        }
+    }
+
+    /// Sends anything still on disk for this room, e.g. when the connection
+    /// comes back during the guessing phase.
+    ///
+    /// The room also gets another attempt at the done flag if that is what the
+    /// connection cost: a player who finished drawing offline must not stay
+    /// "still drawing" for everybody else once the phone is back.
+    private func retryPendingUploads() {
+        guard let gameID = sharedGameID else { return }
+        for (word, drawing) in drawingStore.pending(gameID: gameID)
+        where !savedWords.contains(word) {
+            upload(word: word, drawing: drawing)
+        }
+        if drawingFinished, !didMarkDrawingDone, !isMarkingDrawingDone {
+            isMarkingDrawingDone = true
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.service.markDrawingDone(gameID: gameID,
+                                                           playerID: PlayerIdentity.id)
+                    self.didMarkDrawingDone = true
+                } catch {
+                    // The next connection tries again.
+                }
+                self.isMarkingDrawingDone = false
             }
         }
     }
@@ -736,48 +789,50 @@ final class VibeDoodleModel: ObservableObject {
                 self?.isFinishingDrawing = false
                 return
             }
-            for task in self.uploadTasks.values {
-                await task.value
-            }
-
-            // The clock can finish while the last upload is still going; give
-            // anything that failed another chance before telling the room this
-            // player is done.
-            for word in 0..<DoodleRules.wordCount where !self.savedWords.contains(word) {
-                guard let drawing = self.capturedDrawings[word] else { continue }
-                self.upload(word: word, drawing: drawing)
-                if let task = self.uploadTasks[word] { await task.value }
-            }
-            for word in 0..<DoodleRules.wordCount where !self.savedWords.contains(word) {
-                guard let drawing = self.capturedDrawings[word] else { continue }
-                do {
-                    try await self.service.uploadDrawing(gameID: gameID,
-                                                         playerID: PlayerIdentity.id,
-                                                         wordIndex: word,
-                                                         drawing: drawing)
-                    self.savedWords.insert(word)
-                } catch {
-                    self.errorMessage = "Some drawings could not be saved. Check the connection and try again."
-                }
-            }
-            self.savedCount = self.savedWords.count
-
-            if self.savedWords.count < DoodleRules.wordCount {
-                self.errorMessage = "Some drawings were missed. Keep the app open while the words are drawn."
-            }
-
-            guard self.savedWords.count == DoodleRules.wordCount,
-                  !self.isMarkingDrawingDone else {
+            // The room waits for this player's *done* flag, and nothing else.
+            //
+            // It used to wait for all fifteen uploads to be acknowledged
+            // first, which is why one lost picture stopped a whole room: the
+            // player was looking at "still drawing" while everybody else was
+            // looking at that player. The drawings are already on this phone —
+            // `endWord` puts them there — so being finished is a local fact.
+            // The uploads keep going in the background and the guessers get
+            // the pictures as they arrive.
+            guard !self.isMarkingDrawingDone else {
                 self.isFinishingDrawing = false
                 return
             }
 
+            self.savedCount = self.savedWords.count
             self.isMarkingDrawingDone = true
-            do {
-                try await self.service.markDrawingDone(gameID: gameID, playerID: PlayerIdentity.id)
-            } catch {
-                self.isMarkingDrawingDone = false
-                self.errorMessage = "Could not mark your drawings complete: \(error.localizedDescription)"
+
+            // A failed flag is the one thing that would still hold the room,
+            // so it gets the same backing-off retry as the pictures.
+            var marked = false
+            for attempt in 0..<8 where !marked {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(min(attempt, 5)) * 1_000_000_000)
+                }
+                if Task.isCancelled { break }
+                do {
+                    try await self.service.markDrawingDone(gameID: gameID,
+                                                           playerID: PlayerIdentity.id)
+                    marked = true
+                    self.didMarkDrawingDone = true
+                } catch {
+                    if attempt == 7 {
+                        self.errorMessage = "Could not tell the room you are finished. Check the connection."
+                    }
+                }
+            }
+
+            if !marked { self.isMarkingDrawingDone = false }
+
+            let missing = (0..<DoodleRules.wordCount).filter { self.capturedDrawings[$0] == nil }
+            if !missing.isEmpty {
+                self.errorMessage = "Some words were not drawn on this phone; the room can carry on without them."
+            } else if self.savedWords.count < DoodleRules.wordCount {
+                self.errorMessage = "Your drawings are saved and still sending."
             }
             self.isFinishingDrawing = false
         }
@@ -850,6 +905,23 @@ final class VibeDoodleModel: ObservableObject {
         currentDrawingIsBlank = false
         errorMessage = nil
         loadDrawing(word: current.wordIndex, artist: current.artist)
+    }
+
+    /// Moves past a picture that will not load.
+    ///
+    /// The word counts as played and there is no guess to record — nothing was
+    /// guessed — so the artist loses nothing they did not already lose by the
+    /// picture being missing. Without this, one unsent drawing could trap a
+    /// guesser on a picture that is never coming.
+    func skipDrawing() {
+        guard let current = currentGuess else { return }
+        localCompleted.insert(current.wordIndex)
+        currentGuess = nil
+        currentImage = nil
+        currentDrawingIsBlank = false
+        isLoadingDrawing = false
+        errorMessage = nil
+        syncGuess()
     }
 
     func submitGuess() {

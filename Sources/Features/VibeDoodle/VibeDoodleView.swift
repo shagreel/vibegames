@@ -197,22 +197,6 @@ struct VibeDoodleView: View {
                                   identifier: "doodle.code",
                                   hint: "Everyone opens Vibe Doodle and joins with this code.")
 
-                    // Sharing belongs next to the code, not in the crowded
-                    // top-right corner. On iPad a ShareLink there swallowed
-                    // taps meant for the settings button beside it.
-                    ShareLink(item: model.shareText) {
-                        Label("Share code", systemImage: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(VibeTheme.primaryText)
-                            .padding(.horizontal, 16)
-                            .frame(height: 40)
-                            .background {
-                                Capsule().fill(VibeTheme.surfaceStrong)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("doodle.share")
-
                     playersCard
 
                     if model.isHost {
@@ -638,6 +622,14 @@ struct VibeDoodleView: View {
                         .padding(.horizontal, 16)
                         .frame(height: 38)
                         .background { Capsule().fill(VibeTheme.surfaceStrong) }
+
+                    // The picture may be gone for good — an artist whose phone
+                    // never managed to send it. A guesser still has a round to
+                    // finish, so missing a picture must not be a dead end.
+                    Button("Skip this picture") { model.skipDrawing() }
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(VibeTheme.secondaryText)
+                        .accessibilityIdentifier("doodle.skipDrawing")
                 }
             }
         }
@@ -964,6 +956,12 @@ struct VibeDoodleView: View {
                       }) {
             SupportButton(game: .doodle)
             GameSettingsButton(prefix: "doodle") { activeSheet = .settings }
+
+            // The same share button every other game has, in the same corner,
+            // in the same place in the order: after the heart and the settings
+            // sliders. Doodle used to keep a capsule of its own down beside the
+            // code, which is the one control the header is meant to own.
+            ShareGameButton(game: .doodle, prefix: "doodle", code: model.sharedGameID)
         }
     }
 

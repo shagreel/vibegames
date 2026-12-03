@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ALLOWED_DRAW_SECONDS,
   ALL_WORDS,
@@ -9,6 +9,16 @@ import {
 } from '../games/doodle/words';
 import { artistRepeats, makePlan, sequence } from '../games/doodle/plan';
 import { standings, type DoodleGuess } from '../games/doodle/scoring';
+import { nameOf, snapshotFrom } from '../games/doodle/service';
+import {
+  clearDrawings,
+  loadDrawing,
+  markDrawingSent,
+  pendingDrawings,
+  recordedWords,
+  removeDrawing,
+  saveDrawing,
+} from '../games/doodle/localDrawings';
 import { SWIFT_DRAWS, SWIFT_PLAN } from '../games/doodle/parity.fixtures';
 
 describe('the Doodle word bank and matching', () => {
@@ -116,5 +126,103 @@ describe('the Doodle score', () => {
     };
     const rows = standings(solo, guesses, names, 'aaaa1111');
     expect(rows[0].total).toBe(1);
+  });
+});
+
+/**
+ * A room forgets who is present — a closed tab, a locked phone, somebody going
+ * to bed — and the note that came back from a real game was that the results
+ * then called that person "a1b2c3d4". Presence and identity are two different
+ * things, so the name outlives the roster entry.
+ */
+describe('the Doodle names', () => {
+  it('keeps the name after the player has left', () => {
+    const snapshot = snapshotFrom(
+      { seed: 1, phase: 'guessing' },
+      {},
+      { aaaa1111: 'Alex', bbbb2222: 'Sam' },
+      null,
+      null,
+    );
+
+    expect(snapshot.players).toEqual({});
+    expect(nameOf(snapshot, 'aaaa1111')).toBe('Alex');
+    expect(nameOf(snapshot, 'bbbb2222')).toBe('Sam');
+  });
+
+  it('prefers the roster when a player is still here', () => {
+    const snapshot = snapshotFrom(
+      { seed: 1 },
+      { aaaa1111: { name: 'Alexandra' } },
+      { aaaa1111: 'Alex' },
+      null,
+      null,
+    );
+
+    expect(nameOf(snapshot, 'aaaa1111')).toBe('Alexandra');
+  });
+
+  it('still has something to call a player nobody has a name for', () => {
+    const snapshot = snapshotFrom({ seed: 1 }, null, null, null, null);
+    expect(nameOf(snapshot, 'cccc3333')).toBe('cccc3333');
+  });
+});
+
+/**
+ * The browser's own copy of the pictures, which is what makes "finished" a
+ * local fact: the room is told the player is done as soon as the words are
+ * drawn, and the uploads catch up from here.
+ */
+describe('the Doodle pictures kept on the device', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('keeps a picture until it reaches the room', () => {
+    saveDrawing('tram-puff', 99, 3, 'data:image/png;base64,AAAA');
+
+    expect(loadDrawing('tram-puff', 99, 3)).toBe('data:image/png;base64,AAAA');
+    expect(pendingDrawings('tram-puff', 99)).toEqual({ 3: 'data:image/png;base64,AAAA' });
+
+    removeDrawing('tram-puff', 99, 3);
+    expect(pendingDrawings('tram-puff', 99)).toEqual({});
+  });
+
+  it('remembers what it drew even after the room has the picture', () => {
+    saveDrawing('tram-puff', 99, 3, 'data:image/png;base64,AAAA');
+    markDrawingSent('tram-puff', 99, 3);
+
+    // Nothing left to send...
+    expect(pendingDrawings('tram-puff', 99)).toEqual({});
+    // ...but the word still counts as drawn, which is what tells a reloaded
+    // tab that it is finished.
+    expect(recordedWords('tram-puff', 99)).toEqual([3]);
+  });
+
+  it('does not mix up two rounds in the same room', () => {
+    saveDrawing('tram-puff', 1, 0, 'round-one');
+    saveDrawing('tram-puff', 2, 0, 'round-two');
+
+    expect(pendingDrawings('tram-puff', 1)).toEqual({ 0: 'round-one' });
+    expect(pendingDrawings('tram-puff', 2)).toEqual({ 0: 'round-two' });
+  });
+
+  it('forgets the room when the player leaves it', () => {
+    saveDrawing('tram-puff', 1, 0, 'one');
+    saveDrawing('tram-puff', 2, 0, 'two');
+    saveDrawing('other-room', 1, 0, 'elsewhere');
+
+    clearDrawings('tram-puff');
+
+    expect(pendingDrawings('tram-puff', 1)).toEqual({});
+    expect(pendingDrawings('tram-puff', 2)).toEqual({});
+    // Another room is not this one.
+    expect(pendingDrawings('other-room', 1)).toEqual({ 0: 'elsewhere' });
+  });
+
+  it('is not fooled by junk under the key', () => {
+    localStorage.setItem('vibe-doodle-drawings:tram-puff:1', 'not json');
+    expect(pendingDrawings('tram-puff', 1)).toEqual({});
+
+    localStorage.setItem('vibe-doodle-drawings:tram-puff:2', '{"0": 42}');
+    expect(pendingDrawings('tram-puff', 2)).toEqual({});
   });
 });

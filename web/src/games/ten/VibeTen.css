@@ -161,7 +161,7 @@
   justify-content: center;
   margin: 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .ten__scoreline strong {
@@ -211,14 +211,14 @@
 
 .ten__waiting-text {
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 0.9rem;
 }
 
 .ten__players {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .ten__start {
@@ -270,7 +270,7 @@
 .ten__name-card p {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .ten__name-card input {
@@ -285,7 +285,7 @@
 .ten__link {
   border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 0.85rem;
   text-decoration: underline;
   cursor: pointer;

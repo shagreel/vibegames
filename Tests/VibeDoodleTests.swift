@@ -223,6 +223,111 @@ final class DoodleTimelineTests: XCTestCase {
     }
 }
 
+/// The room remembers a name after the person goes.
+///
+/// Presence and identity are two different things, and the room used to have
+/// only the first: somebody leaving removed their roster entry, and the results
+/// then called them by their short id. `names/{shortID}` is the memory.
+final class DoodleNameTests: XCTestCase {
+
+    func testTheNameOutlivesTheRosterEntry() {
+        let snapshot = DoodleSnapshot(meta: ["seed": 1],
+                                      players: [:],
+                                      names: ["aaaa1111": "Alex", "bbbb2222": "Sam"],
+                                      done: nil,
+                                      guesses: nil)
+
+        XCTAssertEqual(snapshot.playerCount, 0, "nobody is here")
+        XCTAssertEqual(snapshot.name(of: "aaaa1111"), "Alex")
+        XCTAssertEqual(snapshot.name(of: "bbbb2222"), "Sam")
+    }
+
+    func testTheRosterWinsWhileSomebodyIsStillHere() {
+        let snapshot = DoodleSnapshot(meta: ["seed": 1],
+                                      players: ["aaaa1111": ["name": "Alexandra"]],
+                                      names: ["aaaa1111": "Alex"],
+                                      done: nil,
+                                      guesses: nil)
+
+        XCTAssertEqual(snapshot.name(of: "aaaa1111"), "Alexandra",
+                       "the name they are using now is the one to show")
+    }
+
+    func testANameNobodyWroteIsStillSomething() {
+        let snapshot = DoodleSnapshot(meta: ["seed": 1], players: nil, names: nil,
+                                      done: nil, guesses: nil)
+        XCTAssertNil(snapshot.name(of: "cccc3333"))
+    }
+}
+
+/// The player's own copy of the pictures they drew.
+///
+/// The room's copy travels over the network, and the network is exactly what
+/// failed in the note this exists for: one unsent picture kept that player in
+/// "still drawing" while the rest of the room waited. The local copy is written
+/// as each word ends and is what the uploads retry from.
+final class DoodleDrawingStoreTests: XCTestCase {
+
+    private var root: URL!
+    private var store: DoodleDrawingStore!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DoodleDrawingStoreTests-\(UUID().uuidString)")
+        store = DoodleDrawingStore(root: root)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func drawing(_ byte: UInt8) -> DoodleDrawing {
+        DoodleDrawing(data: Data([byte]), width: 100, height: 80, format: .png)
+    }
+
+    func testASavedDrawingComesBackAsItWentIn() throws {
+        store.save(drawing(7), gameID: "tram-puff", word: 3)
+
+        let loaded = try XCTUnwrap(store.load(gameID: "tram-puff", word: 3))
+        XCTAssertEqual(loaded.data, Data([7]))
+        XCTAssertEqual(loaded.width, 100)
+        XCTAssertEqual(loaded.height, 80)
+        XCTAssertEqual(loaded.format, .png)
+    }
+
+    func testOnlyTheUnsavedWordsArePending() {
+        store.save(drawing(1), gameID: "tram-puff", word: 0)
+        store.save(drawing(2), gameID: "tram-puff", word: 1)
+        store.save(drawing(3), gameID: "other-room", word: 2)
+
+        XCTAssertEqual(Set(store.pending(gameID: "tram-puff").keys), [0, 1])
+    }
+
+    func testAnUploadedDrawingIsForgotten() {
+        store.save(drawing(1), gameID: "tram-puff", word: 0)
+        store.delete(gameID: "tram-puff", word: 0)
+
+        XCTAssertNil(store.load(gameID: "tram-puff", word: 0))
+        XCTAssertTrue(store.pending(gameID: "tram-puff").isEmpty)
+    }
+
+    func testLeavingTakesTheWholeRoomWithIt() {
+        store.save(drawing(1), gameID: "tram-puff", word: 0)
+        store.save(drawing(2), gameID: "tram-puff", word: 1)
+
+        store.clear(gameID: "tram-puff")
+
+        XCTAssertTrue(store.pending(gameID: "tram-puff").isEmpty)
+    }
+
+    func testTheNewestDrawingForAWordWins() {
+        store.save(drawing(1), gameID: "tram-puff", word: 0)
+        store.save(drawing(9), gameID: "tram-puff", word: 0)
+
+        XCTAssertEqual(store.load(gameID: "tram-puff", word: 0)?.data, Data([9]))
+    }
+}
+
 final class DoodleSettingsTests: XCTestCase {
 
     func testGuessesAreReadWhenFirebaseReturnsTheWordNodeAsAnArray() {
@@ -232,8 +337,7 @@ final class DoodleSettingsTests: XCTestCase {
             ["text": "tree", "artist": "bbbb2222", "createdAt": 2],
         ]
         let snapshot = DoodleSnapshot(meta: ["seed": 1],
-                                      players: ["aaaa1111": ["name": "Alex"]],
-                                      done: nil,
+                                      players: ["aaaa1111": ["name": "Alex"]], names: nil, done: nil,
                                       guesses: ["aaaa1111": entries])
         XCTAssertEqual(snapshot.guesses["aaaa1111"]?.count, 2)
         XCTAssertEqual(snapshot.guesses["aaaa1111"]?[0]?.text, "guitar")
@@ -242,14 +346,14 @@ final class DoodleSettingsTests: XCTestCase {
 
     func testTheRoomCarriesItsDrawTimeInTheSnapshot() {
         let set = DoodleSnapshot(meta: ["seed": 1, "drawSeconds": 3],
-                                 players: nil, done: nil, guesses: nil)
+                                 players: nil, names: nil, done: nil, guesses: nil)
         XCTAssertEqual(set.drawSeconds, 3)
 
-        let missing = DoodleSnapshot(meta: ["seed": 1], players: nil, done: nil, guesses: nil)
+        let missing = DoodleSnapshot(meta: ["seed": 1], players: nil, names: nil, done: nil, guesses: nil)
         XCTAssertEqual(missing.drawSeconds, 4, "older rooms default to four seconds")
 
         let nonsense = DoodleSnapshot(meta: ["seed": 1, "drawSeconds": 99],
-                                      players: nil, done: nil, guesses: nil)
+                                      players: nil, names: nil, done: nil, guesses: nil)
         XCTAssertEqual(nonsense.drawSeconds, 4)
     }
 }
@@ -383,8 +487,7 @@ final class DoodleScoringTests: XCTestCase {
         }
 
         let snapshot = DoodleSnapshot(meta: ["seed": 123],
-                                      players: nil,
-                                      done: nil,
+                                      players: nil, names: nil, done: nil,
                                       guesses: [player: entries])
         XCTAssertEqual(snapshot.guesses[player]?.count, DoodleRules.wordCount)
 
@@ -472,6 +575,11 @@ final class DoodleServiceTests: XCTestCase {
                                      creatorName: "Doodle Tester",
                                      playerID: playerID)
 
+        // A name is written when a player joins, and it is the room's from then
+        // on: leaving takes the presence, not the name. The results used to
+        // print the short id of anybody who had gone.
+        try await service.joinGame(gameID: room, playerID: playerID, name: "Doodle Tester")
+
         let drawing = DoodleDrawing(data: PKDrawing().dataRepresentation(),
                                     width: 300,
                                     height: 300)
@@ -479,6 +587,9 @@ final class DoodleServiceTests: XCTestCase {
                                         playerID: playerID,
                                         wordIndex: 0,
                                         drawing: drawing)
+        let remembered = try await service.storedName(gameID: room, playerID: playerID)
+        XCTAssertEqual(remembered, "Doodle Tester")
+
         let fetched = try await service.fetchDrawing(gameID: room, artist: short, wordIndex: 0)
         XCTAssertEqual(fetched.format, .png)
         XCTAssertEqual(fetched.width, 300)
@@ -494,5 +605,8 @@ final class DoodleServiceTests: XCTestCase {
         try await service.markGuessingDone(gameID: room, playerID: playerID)
 
         service.removePresence(gameID: room, playerID: playerID)
+        let afterLeaving = try await service.storedName(gameID: room, playerID: playerID)
+        XCTAssertEqual(afterLeaving, "Doodle Tester",
+                       "the name outlives the roster entry")
     }
 }

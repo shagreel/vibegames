@@ -251,20 +251,27 @@
   font: inherit;
 }
 
-.doodle__guess-form button {
-  padding: 0.7rem 1rem;
-  border: 0;
+/* The guess is the game's primary action, so it wears the game's primary
+   button instead of a colour of its own — which is how it ended up filled with
+   `--ink` and lettered in a `--paper` that no stylesheet defines, leaving a
+   black box with no word on it. Only the shape is narrowed to sit beside the
+   field; `.doodle__primary` keeps its fill and its white lettering. */
+.doodle__guess-form .doodle__primary {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: none;
+  padding: 0.7rem 1.1rem;
   border-radius: 0.65rem;
-  background: var(--ink);
-  color: var(--paper);
-  font: inherit;
-  font-weight: 800;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.doodle__guess-form button:disabled {
-  opacity: 0.4;
-  cursor: default;
+/* The field starts empty, so the button starts unavailable — which must still
+   read as a word. Fading the whole button away, as `.doodle__primary:disabled`
+   does, is how "black box with no word on it" comes back. */
+.doodle__guess-form .doodle__primary:disabled {
+  opacity: 1;
+  background: var(--raise-2);
+  color: var(--ink-muted);
 }
 
 .doodle__result {
@@ -377,8 +384,9 @@
 .doodle__name-card {
   width: min(100%, 22rem);
   padding: 1.2rem;
+  border: 1px solid var(--line-soft);
   border-radius: 1rem;
-  background: var(--paper);
+  background: var(--sheet);
   color: var(--ink);
   box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25);
 }

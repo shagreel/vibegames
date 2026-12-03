@@ -50,9 +50,16 @@ export interface DoodleSnapshot {
   guessStartedAt: number | null;
   guessers: string[];
   players: Record<string, string>;
+  /** Names that outlive presence, so a room never shows a short id instead. */
+  names: Record<string, string>;
   drawingDone: Set<string>;
   guessingDone: Set<string>;
   guesses: Record<string, Record<number, DoodleGuess>>;
+}
+
+/** What to call a player, present or not. */
+export function nameOf(snapshot: DoodleSnapshot, id: string): string {
+  return snapshot.players[id] ?? snapshot.names[id] ?? id;
 }
 
 export const EMPTY_SNAPSHOT: DoodleSnapshot = {
@@ -66,6 +73,7 @@ export const EMPTY_SNAPSHOT: DoodleSnapshot = {
   guessStartedAt: null,
   guessers: [],
   players: {},
+  names: {},
   drawingDone: new Set(),
   guessingDone: new Set(),
   guesses: {},
@@ -106,12 +114,16 @@ function guessesFrom(raw: unknown): Record<string, Record<number, DoodleGuess>> 
   return result;
 }
 
-export function snapshotFrom(metaRaw: unknown, playersRaw: unknown, doneRaw: unknown, guessesRaw: unknown): DoodleSnapshot {
+export function snapshotFrom(metaRaw: unknown, playersRaw: unknown, namesRaw: unknown, doneRaw: unknown, guessesRaw: unknown): DoodleSnapshot {
   const meta = object(metaRaw);
   const players: Record<string, string> = {};
   for (const [id, entry] of Object.entries(object(playersRaw))) {
     const name = object(entry).name;
     if (typeof name === 'string') players[id] = name;
+  }
+  const names: Record<string, string> = {};
+  for (const [id, value] of Object.entries(object(namesRaw))) {
+    if (typeof value === 'string' && value) names[id] = value;
   }
   const done = object(doneRaw);
   const phase = meta.phase === 'drawing' || meta.phase === 'guessing' ? meta.phase : 'lobby';
@@ -129,6 +141,7 @@ export function snapshotFrom(metaRaw: unknown, playersRaw: unknown, doneRaw: unk
       ? meta.guessers.split(',').filter(Boolean)
       : [],
     players,
+    names,
     drawingDone: doneSet(done.drawing),
     guessingDone: doneSet(done.guessing),
     guesses: guessesFrom(guessesRaw),
@@ -142,13 +155,15 @@ function isPNG(base64: string): boolean {
 export function observeGame(gameId: string, onChange: (snapshot: DoodleSnapshot) => void): () => void {
   let meta: unknown = null;
   let players: unknown = null;
+  let names: unknown = null;
   let done: unknown = null;
   let guesses: unknown = null;
   const unsubscribers: Unsubscribe[] = [];
-  const emit = () => onChange(snapshotFrom(meta, players, done, guesses));
+  const emit = () => onChange(snapshotFrom(meta, players, names, done, guesses));
 
   unsubscribers.push(onValue(ref(database, `doodle/${gameId}/meta`), (snap) => { meta = snap.val(); emit(); }));
   unsubscribers.push(onValue(ref(database, `doodle/${gameId}/players`), (snap) => { players = snap.val(); emit(); }));
+  unsubscribers.push(onValue(ref(database, `doodle/${gameId}/names`), (snap) => { names = snap.val(); emit(); }));
   unsubscribers.push(onValue(ref(database, `doodle/${gameId}/done`), (snap) => { done = snap.val(); emit(); }));
   unsubscribers.push(onValue(ref(database, `doodle/${gameId}/guesses`), (snap) => { guesses = snap.val(); emit(); }));
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -176,6 +191,9 @@ export async function ensurePresent(gameId: string, playerId: string, name: stri
   if (!current.exists()) {
     await set(target, { name, joinedAt: Date.now() });
   }
+  // Presence leaves; the name stays, so the results do not turn a person into
+  // a short id when they close the tab.
+  await set(ref(database, `doodle/${gameId}/names/${shortId(playerId, gameId)}`), name).catch(() => undefined);
   registerPresence(gameId, playerId);
 }
 

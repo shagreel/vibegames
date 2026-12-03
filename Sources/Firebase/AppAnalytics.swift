@@ -24,7 +24,11 @@ enum AppAnalytics {
 
     /// Every game. The raw values are the web client's route names, so
     /// `vibe-trio` means one thing across both apps rather than three.
-    enum Game: String {
+    ///
+    /// `CaseIterable` so a test can insist that every game also appears in the
+    /// invite route table — Ten and Doodle had both been added to the app and
+    /// forgotten there.
+    enum Game: String, CaseIterable {
         case five = "vibe-five"
         case words = "vibe-words"
         case sudoku = "vibe-sudoku"
@@ -35,10 +39,6 @@ enum AppAnalytics {
 
         /// What the game is called on screen. Here rather than at each call
         /// site so the heart button and the note it sends cannot disagree.
-        var isWebPlayable: Bool {
-            self != .doodle
-        }
-
         var title: String {
             switch self {
             case .five: return "Vibe Five"

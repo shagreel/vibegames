@@ -6,7 +6,8 @@ import FirebaseDatabase
 ///     doodle/{gameId}
 ///       meta/                 seed, creator, host, createdAt, phase,
 ///                             drawStartedAt, guessStartedAt, guessers
-///       players/{shortID}     { name, joinedAt }
+///       players/{shortID}     { name, joinedAt }   — who is here now
+///       names/{shortID}       the name, for good   — who was here at all
 ///       drawings/{shortID}/{wordIndex}   { data, width, height, updatedAt }
 ///       guesses/{shortID}/{wordIndex}    { text, artist, createdAt }
 ///       done/drawing/{shortID}           true
@@ -27,6 +28,10 @@ struct DoodleSnapshot: Equatable {
     var guessStartedAt: Date?
     var guessers: [String] = []
     var players: [String: DoodlePlayer] = [:]
+    /// Names that survive a player leaving, so a room does not start calling
+    /// somebody by their short id in the results and the gallery. Presence
+    /// (`players`) comes off the roster; this does not.
+    var names: [String: String] = [:]
     var drawingDone: Set<String> = []
     var guessingDone: Set<String> = []
     var guesses: [String: [Int: DoodleGuess]] = [:]
@@ -34,12 +39,12 @@ struct DoodleSnapshot: Equatable {
     var playerCount: Int { players.count }
 
     func name(of playerID: String) -> String? {
-        players[playerID]?.name
+        players[playerID]?.name ?? names[playerID]
     }
 
     init() {}
 
-    init(meta: Any?, players: Any?, done: Any?, guesses: Any?) {
+    init(meta: Any?, players: Any?, names: Any?, done: Any?, guesses: Any?) {
         if let object = meta as? [String: Any] {
             exists = true
             creator = object["creator"] as? String
@@ -66,6 +71,14 @@ struct DoodleSnapshot: Equatable {
                 guard let entry = value as? [String: Any],
                       let name = entry["name"] as? String else { continue }
                 self.players[id] = DoodlePlayer(id: id, name: name)
+            }
+        }
+
+        if let names = names as? [String: Any] {
+            for (player, value) in names {
+                if let name = value as? String, !name.isEmpty {
+                    self.names[player] = name
+                }
             }
         }
 
@@ -130,12 +143,17 @@ final class DoodleObservation {
     fileprivate var handles: [(query: DatabaseQuery, handle: DatabaseHandle)] = []
     fileprivate var meta: Any?
     fileprivate var players: Any?
+    fileprivate var names: Any?
     fileprivate var done: Any?
     fileprivate var guesses: Any?
     fileprivate var onChange: ((DoodleSnapshot) -> Void)?
 
     fileprivate func emit() {
-        onChange?(DoodleSnapshot(meta: meta, players: players, done: done, guesses: guesses))
+        onChange?(DoodleSnapshot(meta: meta,
+                                 players: players,
+                                 names: names,
+                                 done: done,
+                                 guesses: guesses))
     }
 }
 
@@ -182,7 +200,8 @@ final class DoodleService {
     func observe(gameID: String,
                  playerID: String?,
                  name: String?,
-                 onChange: @escaping (DoodleSnapshot) -> Void) -> DoodleObservation? {
+                 onChange: @escaping (DoodleSnapshot) -> Void,
+                 onReconnect: (() -> Void)? = nil) -> DoodleObservation? {
         guard let reference = gameReference(gameID) else { return nil }
 
         let observation = DoodleObservation()
@@ -197,6 +216,12 @@ final class DoodleService {
         let players = reference.child("players")
         observation.handles.append((players, players.observe(.value) { [weak observation] snapshot in
             observation?.players = snapshot.value
+            observation?.emit()
+        }))
+
+        let names = reference.child("names")
+        observation.handles.append((names, names.observe(.value) { [weak observation] snapshot in
+            observation?.names = snapshot.value
             observation?.emit()
         }))
 
@@ -217,6 +242,9 @@ final class DoodleService {
             observation.handles.append((connected, connected.observe(.value) { [weak self] snapshot in
                 guard snapshot.value as? Bool == true else { return }
                 Task { try? await self?.markPresent(gameID: gameID, playerID: playerID, name: name) }
+                // A connection that has just come back is the moment to send
+                // whatever the room is still missing.
+                onReconnect?()
             }))
         }
 
@@ -295,6 +323,12 @@ final class DoodleService {
                 "name": name,
                 "joinedAt": Self.milliseconds(Date()),
             ])
+            // The room remembers the name after the person goes. Presence is
+            // what leaves; a results table that says "a1b2c3d4" instead of
+            // "Sam" is the note this node answers.
+            try await gameReference(gameID)?.child("names")
+                .child(Self.shortID(playerID: playerID, gameID: gameID))
+                .setValue(name)
         } else if let current = try? await reference.getData(),
                   let entry = current.value as? [String: Any],
                   entry["name"] is String {
@@ -307,6 +341,17 @@ final class DoodleService {
             return
         }
         try await reference.onDisconnectRemoveValue()
+    }
+
+    /// The name the room remembers for a player, present or not.
+    ///
+    /// Presence comes off the roster when somebody leaves; this is the memory
+    /// the results and the gallery read instead of falling back to a short id.
+    func storedName(gameID: String, playerID: String) async throws -> String? {
+        guard let reference = gameReference(gameID)?.child("names")
+            .child(Self.shortID(playerID: playerID, gameID: gameID)) else { return nil }
+        let snapshot = try await reference.getData()
+        return snapshot.value as? String
     }
 
     func removePresence(gameID: String, playerID: String) {

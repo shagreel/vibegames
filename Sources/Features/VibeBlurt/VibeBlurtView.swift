@@ -810,12 +810,8 @@ struct VibeBlurtView: View {
 
             GameSettingsButton(prefix: "blurt") { showingSettings = true }
 
-            if let code = model.sharedGameID, !model.hasStarted {
-                ShareLink(item: shareText(code)) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .buttonStyle(VibeIconButtonStyle())
-                .accessibilityLabel("Share game code")
+            if !model.hasStarted {
+                ShareGameButton(game: .blurt, prefix: "blurt", code: model.sharedGameID)
             }
 
             // Once the game is under way the code moves behind one icon.

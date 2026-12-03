@@ -17,7 +17,7 @@ The shell is a hub with seven playable games.
 | **Vibe Pairings** — find three cards that agree on every feature | Solo, or a race on the same table | Firebase Realtime Database |
 | **Similar Vibe** — describe the word without saying it | Two teams of two or more | Firebase Realtime Database |
 | **Vibe Ten** — pair the digits, clear the board | Solo, or a race on the same board | Firebase Realtime Database |
-| **Vibe Doodle** — draw fifteen words in three to five seconds each, then guess the room's pictures | One or more, iOS only | Firebase Realtime Database |
+| **Vibe Doodle** — draw fifteen words in three to five seconds each, then guess the room's pictures | One or more, in the app or a browser | Firebase Realtime Database |
 
 ## Vibe Five
 
@@ -237,6 +237,7 @@ getting a word grid *was* the site. Each game now has its own path:
 | `/sudoku` | Number Vibe | live — solo and raced |
 | `/blurt` | Similar Vibe | live — teams, on the database |
 | `/ten` | Vibe Ten | live — solo and shared |
+| `/doodle` | Vibe Doodle | live — shared, rooms with the app |
 
 Anything the router does not recognise falls through to the menu, so an old
 bookmark to the root still lands somewhere useful rather than on a 404. The
@@ -1218,9 +1219,60 @@ Support/GoogleService-Info.plist.example
 2. Add the matching `navigationDestination` branch in `RootView`
    (`Sources/App/VibeGamesApp.swift`).
 3. Drop the new screen under `Sources/Features/<Game>/`.
+4. Add the route to `web/src/App.tsx` and the entry to `web/src/hub/catalog.tsx`.
+5. Add the invite path to `GameInvite.path(for:)` and to the route table in
+   `Tests/GameInviteTests.swift` — that test is the one that notices a game added
+   to the app and forgotten in the website.
 
 Games listed with `route: nil` render as dimmed "SOON" tiles, which is how the
 Odd One Out placeholder works today.
+
+### Take the shared pieces, not a copy of them
+
+A new game is a *screen*, not a suite: the header, the room code, the share
+button, the invite text, the name prompt, the settings sheet and the "how to
+play" page already exist, and a game that draws its own version of any of them
+is a bug in the shape of a feature. Vibe Doodle grew a share capsule of its own
+down beside the room code, and the note that came back was the one this section
+exists to stop: *"the share button is not using the same visuals and code as the
+other games."*
+
+**The header.** Every game renders `GameHeaderBar` (`Features/Home/`), never an
+`HStack` of its own. It owns the back chevron, the title, the subtitle, the
+heart and the code; the game only fills in `corner`.
+
+**The corner.** The order is the same everywhere — heart, settings, share — and
+the share button is one component, so a game cannot get it wrong:
+
+```swift
+SupportButton(game: .<game>)
+GameSettingsButton(prefix: "<game>") { … }
+ShareGameButton(game: .<game>, prefix: "<game>", code: model.sharedGameID)
+```
+
+`ShareGameButton` (`Sources/Features/Home/`) is a bare icon in a circle, because
+the corner is three buttons wide on a small phone and a label there steals the
+title's line. It is a `ShareLink`, so the system sheet decides where the
+invitation goes — messages, mail, notes — and the game never invents a "copy"
+button beside it.
+
+It also bounds itself to the circle it paints, which is not fussiness: a plain
+`ShareLink` on iPad claims touches to the *left* of its own arrow, across the
+settings button, so tapping the sliders does nothing while tapping a few points
+to their left works. Vibe Doodle's lobby test found that on iPad and passed on
+iPhone; the fix belongs in the component so every game gets it.
+
+**The invitation.** `GameInvite.text` is the only place the wording lives, and it
+always carries the link *and* the two-word code: `https://play.vibegames.party/
+<game>?game=<code>` for the person on a browser, the code for the person with
+the app open. A hand-written share string is how a game ends up inviting
+somebody to a page that does not exist — which is exactly what Doodle's share
+message said while the website was already serving `/doodle`.
+
+**The room code.** In the app it is `· code TRAM PUFF` on the header subtitle,
+so it survives into drawing and guessing; on the web it is the header's
+`code={gameId}`, which draws the code button and its sheet. Neither is a game's
+own badge beside the title.
 
 ## Adding categories
 

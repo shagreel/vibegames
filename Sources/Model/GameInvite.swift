@@ -8,7 +8,7 @@ import Foundation
 /// they are in the game, and the code is still there for anyone who would rather
 /// use the app.
 ///
-/// One definition, so the four games cannot word the invitation four ways — and
+/// One definition, so the games cannot word the invitation seven ways — and
 /// so the path in the link is written down once rather than remembered.
 enum GameInvite {
 
@@ -34,14 +34,12 @@ enum GameInvite {
     }
 
     /// The whole invitation: the link, and the code for anybody using the app.
+    ///
+    /// Every game is playable in the browser now — Vibe Doodle included, which
+    /// is why it no longer reads "open Vibe Games on your phone". An invite
+    /// without a link is an invite with an instruction to install something.
     static func text(game: AppAnalytics.Game, code: String) -> String {
-        // Vibe Doodle is iOS-only, so there is no browser route to send.
-        // Pretending there is would be an invitation to a 404.
-        guard game.isWebPlayable else {
-            return "Join my \(game.title) game — open Vibe Games on your phone "
-                + "and enter code \(GameCode.display(code))."
-        }
-        return "Join my \(game.title) game — \(link(game: game, code: code)) — "
+        "Join my \(game.title) game — \(link(game: game, code: code)) — "
             + "or open the app and enter code \(GameCode.display(code))."
     }
 }

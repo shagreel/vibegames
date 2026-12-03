@@ -575,18 +575,8 @@ struct VibeTrioView: View {
 
             // The way to start another deck used to live here, in a pill in
             // the corner. It is the panel's button now.
-            if model.isShared {
-                ShareLink(item: shareText) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .buttonStyle(VibeIconButtonStyle())
-                .accessibilityLabel("Share game code")
-            }
+            ShareGameButton(game: .trio, prefix: "trio", code: model.sharedGameID)
         }
-    }
-
-    private var shareText: String {
-        GameInvite.text(game: .trio, code: model.sharedGameID ?? "")
     }
 
     private func banner(_ text: String, symbol: String, tint: Color) -> some View {

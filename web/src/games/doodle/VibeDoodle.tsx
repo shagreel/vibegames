@@ -26,6 +26,13 @@ import {
   type DoodleMoment,
 } from './words';
 import { makePlan, sequence, type DoodlePlan } from './plan';
+import {
+  clearDrawings,
+  markDrawingSent,
+  pendingDrawings,
+  recordedWords,
+  saveDrawing,
+} from './localDrawings';
 import { standings, type DoodleStanding } from './scoring';
 import {
   EMPTY_SNAPSHOT,
@@ -44,6 +51,7 @@ import {
   shortId as shortIdForGame,
   startDrawing,
   startGuessing,
+  nameOf,
   submitGuess,
   uploadDrawing,
   type DoodleSnapshot,
@@ -282,13 +290,19 @@ function VibeDoodle() {
   const myRemaining = plan && myShort
     ? sequence(plan, myShort).filter((item) => !completedWords.has(item.word))
     : [];
+  // A room's memory of names, with the players who are here now on top: when
+  // somebody leaves, their name stays and the results do not print a short id.
+  const names = useMemo(
+    () => ({ ...snapshot.names, ...snapshot.players }),
+    [snapshot.names, snapshot.players],
+  );
   const allGuessingDone = plan !== null
     && plan.players.length > 0
     && plan.players.every((player) => snapshot.guessingDone.has(player));
   const results = useMemo<DoodleStanding[]>(() => {
     if (!plan || !allGuessingDone) return [];
-    return standings(plan, snapshot.guesses, snapshot.players, myShort);
-  }, [plan, allGuessingDone, snapshot.guesses, snapshot.players, myShort]);
+    return standings(plan, snapshot.guesses, names, myShort);
+  }, [plan, allGuessingDone, snapshot.guesses, names, myShort]);
   const myStanding = results.find((standing) => standing.playerID === myShort) ?? null;
 
   const elapsed = snapshot.drawStartedAt && snapshot.phase === 'drawing'
@@ -355,6 +369,25 @@ function VibeDoodle() {
     markedDone.current = false;
     lastCanvasWord.current = null;
   }, [snapshot.phase, snapshot.seed, words]);
+
+  // Anything still on this device is worth another try: a connection that has
+  // come back, a tab that was reloaded mid-round, or uploads that ran out of
+  // attempts while the phone was in somebody's pocket.
+  useEffect(() => {
+    if (!gameId || snapshot.seed == null) return;
+    const seed = snapshot.seed;
+    // What this device already drew this round counts as drawn, even if the
+    // tab has been reloaded since: otherwise a reload would leave the browser
+    // short of fifteen words and it would never say it was finished.
+    for (const word of recordedWords(gameId, seed)) uploadedWords.current.add(word);
+    if (uploadedWords.current.size === WORD_COUNT) markDrawingFinished();
+    for (const [word, dataURL] of Object.entries(pendingDrawings(gameId, seed))) {
+      uploadWord(Number(word), dataURL, seed);
+    }
+    // `uploadWord` is rebuilt every render; the room and the round are what
+    // matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, snapshot.seed]);
 
   // Draw one word at a time, and upload the picture as the word locks. The
   // canvas is exported synchronously, before the next word clears it.
@@ -489,7 +522,10 @@ function VibeDoodle() {
   }
 
   function leave() {
-    if (gameId) removePresence(gameId, id);
+    if (gameId) {
+      removePresence(gameId, id);
+      clearDrawings(gameId);
+    }
     setGameId(null);
     setIsHost(false);
     setSnapshot(EMPTY_SNAPSHOT);
@@ -505,25 +541,53 @@ function VibeDoodle() {
   }
 
   function captureWord(word: number, dataURL: string): void {
-    if (!gameId || !dataURL || uploadedWords.current.has(word)) return;
+    if (!gameId || snapshot.seed == null || !dataURL || uploadedWords.current.has(word)) return;
+    const seed = snapshot.seed;
     uploadedWords.current.add(word);
+
+    // The picture is safe on this device before the network is asked for
+    // anything. Being finished is a local fact: the room must not wait on an
+    // upload, which is exactly what left a whole room waiting on one lost
+    // picture. The uploads catch up on their own.
+    saveDrawing(gameId, seed, word, dataURL);
+    if (uploadedWords.current.size === WORD_COUNT) markDrawingFinished();
+    uploadWord(word, dataURL, seed);
+  }
+
+  /** Sends one picture, backing off rather than giving up at the first miss. */
+  function uploadWord(word: number, dataURL: string, seed: number): void {
+    if (!gameId) return;
     void (async () => {
-      for (let attempt = 0; attempt < 5; attempt += 1) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
         try {
           await uploadDrawing(gameId, id, word, dataURL, CANVAS_SIZE, CANVAS_SIZE);
           savedWords.current.add(word);
           setSavedCount(savedWords.current.size);
-          if (savedWords.current.size === WORD_COUNT && !markedDone.current) {
-            markedDone.current = true;
-            await markDrawingDone(gameId, id);
-          }
+          markDrawingSent(gameId, seed, word);
           return;
         } catch {
-          await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+          await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
         }
       }
-      uploadedWords.current.delete(word);
-      setNotice('A drawing could not be saved. Check the connection.');
+      setNotice('A drawing is still waiting to be sent. It is saved on this device.');
+    })();
+  }
+
+  /** Tells the room this player has finished drawing, however the uploads go. */
+  function markDrawingFinished(): void {
+    if (!gameId || markedDone.current) return;
+    markedDone.current = true;
+    void (async () => {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          await markDrawingDone(gameId, id);
+          return;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
+        }
+      }
+      markedDone.current = false;
+      setNotice('Could not tell the room you are finished. Check the connection.');
     })();
   }
 
@@ -534,7 +598,7 @@ function VibeDoodle() {
     const word = currentImage.word;
     const answer = plan.words[word];
     const correct = matches(text, answer);
-    const artistName = snapshot.players[currentImage.artist] ?? currentImage.artist;
+    const artistName = nameOf(snapshot, currentImage.artist);
     setGuessResult({
       correct,
       word: answer,
@@ -574,9 +638,9 @@ function VibeDoodle() {
             word,
             wordText: plan.words[word],
             artist,
-            artistName: snapshot.players[artist] ?? artist,
+            artistName: nameOf(snapshot, artist),
             guesser: guesserId,
-            guesserName: snapshot.players[guesserId] ?? guesserId,
+            guesserName: nameOf(snapshot, guesserId),
             guess: guess?.text ?? '',
             correct: Boolean(guess && matches(guess.text, plan.words[word])),
             url: drawing.format === 'png' ? `data:image/png;base64,${drawing.data}` : null,
@@ -781,7 +845,11 @@ function VibeDoodle() {
                   disabled={Boolean(guessResult)}
                   autoComplete="off"
                 />
-                <button type="submit" disabled={!guessText.trim() || Boolean(guessResult)}>
+                <button
+                  type="submit"
+                  className="doodle__primary"
+                  disabled={!guessText.trim() || Boolean(guessResult)}
+                >
                   Guess
                 </button>
               </form>

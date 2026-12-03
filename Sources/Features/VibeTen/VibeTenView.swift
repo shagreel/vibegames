@@ -71,19 +71,8 @@ struct VibeTenView: View {
             SupportButton(game: .ten)
             GameSettingsButton(prefix: "ten") { showingSettings = true }
 
-            if model.isShared {
-                ShareLink(item: shareText) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .buttonStyle(VibeIconButtonStyle())
-                .accessibilityLabel("Share game code")
-                .accessibilityIdentifier("ten.share")
-            }
+            ShareGameButton(game: .ten, prefix: "ten", code: model.sharedGameID)
         }
-    }
-
-    private var shareText: String {
-        GameInvite.text(game: .ten, code: model.sharedGameID ?? "")
     }
 
     // MARK: - Lobby

@@ -307,6 +307,12 @@
             ".validate": false
           }
         },
+        "names": {
+          ".write": true,
+          "$playerId": {
+            ".validate": "newData.isString() && newData.val().matches(/^.{1,24}$/)"
+          }
+        },
         "$other": {
           ".validate": false
         }

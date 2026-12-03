@@ -452,18 +452,8 @@ struct VibeSudokuView: View {
 
             // The way to start another board used to live here, in a pill in
             // the corner. It is the panel's button now.
-            if model.isShared {
-                ShareLink(item: shareText) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .buttonStyle(VibeIconButtonStyle())
-                .accessibilityLabel("Share game code")
-            }
+            ShareGameButton(game: .sudoku, prefix: "sudoku", code: model.sharedGameID)
         }
-    }
-
-    private var shareText: String {
-        GameInvite.text(game: .sudoku, code: model.sharedGameID ?? "")
     }
 
     private func banner(_ text: String, symbol: String, tint: Color) -> some View {

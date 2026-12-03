@@ -13,8 +13,15 @@ name: Feedback to issues
 # and safe to run twice: an entry that already has an issue is skipped.
 
 on:
+  # GitHub's scheduler is best-effort and, on a repository that is not busy,
+  # it has been firing this every few hours rather than every fifteen minutes.
+  # That is how feedback from a Sunday night was still sitting in the inbox on
+  # Monday. The cron stays as the backstop; a push drains the inbox as well, so
+  # work on the repository is also a chance to file what players sent.
   schedule:
     - cron: '*/15 * * * *'
+  push:
+    branches: [main]
   # So it can be run by hand from the Actions tab, or by `gh workflow run`.
   workflow_dispatch:
     inputs:
