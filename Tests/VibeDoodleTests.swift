@@ -437,7 +437,8 @@ final class DoodlePlanTests: XCTestCase {
     private func plan(playerCount: Int = 4, seed: UInt32 = 99) -> DoodlePlan {
         let names = Array(players.prefix(playerCount))
         return DoodlePlan.make(seed: seed,
-                               players: names,
+                               roster: names,
+                               guessers: names,
                                words: DoodleWords.draw(seed: seed))!
     }
 
@@ -491,9 +492,37 @@ final class DoodlePlanTests: XCTestCase {
         }
     }
 
+    /// Somebody who left is still one of the round's artists: their pictures
+    /// are dealt to the people who stayed, and the round goes on without them.
+    func testThePicturesOfSomebodyWhoLeftAreStillDealt() {
+        let guessers = ["aaaa1111", "bbbb2222", "cccc3333"]
+        let plan = DoodlePlan.make(seed: 99,
+                                   roster: players,
+                                   guessers: guessers,
+                                   words: DoodleWords.draw(seed: 99))!
+
+        XCTAssertEqual(plan.players, guessers)
+        XCTAssertEqual(plan.order.count, DoodleRules.wordCount,
+                       "every guesser still gets every word")
+
+        var seen: Set<String> = []
+        for word in 0..<DoodleRules.wordCount {
+            let artists = plan.artists[word] ?? [:]
+            XCTAssertEqual(Set(artists.values).count, artists.count,
+                           "two guessers must not be shown the same picture for word \(word)")
+            for (guesser, artist) in artists {
+                XCTAssertNotEqual(artist, guesser, "nobody sees their own drawing")
+                seen.insert(artist)
+            }
+        }
+        XCTAssertTrue(seen.contains("dddd4444"),
+                      "the player who left drew pictures; they should still be seen")
+    }
+
     func testOnePlayerCanPlayAlone() {
         let solo = "solo1234"
-        let plan = DoodlePlan.make(seed: 1, players: [solo], words: DoodleWords.all)
+        let plan = DoodlePlan.make(seed: 1, roster: [solo], guessers: [solo],
+                                   words: DoodleWords.all)
         XCTAssertNotNil(plan)
         XCTAssertEqual(plan?.order.count, DoodleRules.wordCount)
         XCTAssertEqual(plan?.sequence(for: solo).count, DoodleRules.wordCount)
@@ -510,7 +539,8 @@ final class DoodleScoringTests: XCTestCase {
 
     private func plan() -> DoodlePlan {
         DoodlePlan.make(seed: seed,
-                        players: ["aaaa1111", "bbbb2222", "cccc3333"],
+                        roster: ["aaaa1111", "bbbb2222", "cccc3333"],
+                        guessers: ["aaaa1111", "bbbb2222", "cccc3333"],
                         words: DoodleWords.draw(seed: seed))!
     }
 
@@ -584,7 +614,8 @@ final class DoodleScoringTests: XCTestCase {
 
     func testAloneACorrectGuessIsOnePoint() {
         let solo = "solo1234"
-        let plan = DoodlePlan.make(seed: 7, players: [solo], words: DoodleWords.draw(seed: 7))!
+        let plan = DoodlePlan.make(seed: 7, roster: [solo], guessers: [solo],
+                                   words: DoodleWords.draw(seed: 7))!
         var guesses: [String: [Int: DoodleGuess]] = [:]
         for (word, artist) in plan.sequence(for: solo) {
             guesses[solo, default: [:]][word] = DoodleGuess(text: plan.words[word],
@@ -663,7 +694,7 @@ final class DoodleServiceTests: XCTestCase {
         XCTAssertEqual(fetched.format, .png)
         XCTAssertEqual(fetched.width, 300)
 
-        try await service.startDrawing(gameID: room)
+        try await service.startDrawing(gameID: room, roster: [short])
         try await service.markDrawingDone(gameID: room, playerID: playerID)
         try await service.startGuessing(gameID: room, guessers: [short])
         try await service.submitGuess(gameID: room,

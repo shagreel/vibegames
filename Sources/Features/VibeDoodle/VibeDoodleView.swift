@@ -450,6 +450,9 @@ struct VibeDoodleView: View {
                             Text(model.waitingForDrawingNames.joined(separator: ", "))
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                                 .foregroundStyle(VibeTheme.primaryText)
+                            Text("You can start without them. Their pictures that never arrive are skipped.")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(VibeTheme.secondaryText)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)

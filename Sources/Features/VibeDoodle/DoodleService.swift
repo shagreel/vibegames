@@ -27,6 +27,10 @@ struct DoodleSnapshot: Equatable {
     var drawStartedAt: Date?
     var guessStartedAt: Date?
     var guessers: [String] = []
+    /// Everybody who was in the round when it started, from `meta/roster`.
+    /// Names outlive presence, and so does the cast: a player who leaves is
+    /// still one of the round's artists.
+    var roster: [String] = []
     var players: [String: DoodlePlayer] = [:]
     /// Names that survive a player leaving, so a room does not start calling
     /// somebody by their short id in the results and the gallery. Presence
@@ -63,6 +67,9 @@ struct DoodleSnapshot: Equatable {
 
             if let raw = object["guessers"] as? String, !raw.isEmpty {
                 guessers = raw.split(separator: ",").map(String.init)
+            }
+            if let raw = object["roster"] as? String, !raw.isEmpty {
+                roster = raw.split(separator: ",").map(String.init)
             }
         }
 
@@ -309,9 +316,33 @@ final class DoodleService {
         let meta = try await reference.child("meta").getData()
         guard meta.exists() else { throw DoodleFailure.missingRoom }
         let phase = DoodlePhase(raw: (meta.value as? [String: Any])?["phase"] as? String)
-        guard phase == .lobby else { throw DoodleFailure.alreadyStarted }
+        if phase != .lobby {
+            // A reconnect is not a new player. Their name in the room's memory
+            // is the proof that they were part of this round: coming back to a
+            // round already under way is the whole point of remembering it.
+            guard try await wasInRound(gameID: gameID, playerID: playerID) else {
+                throw DoodleFailure.alreadyStarted
+            }
+        }
 
         try await markPresent(gameID: gameID, playerID: playerID, name: name)
+    }
+
+    /// Whether this player was part of the round already.
+    ///
+    /// The room remembers a name for everybody who joined, and a name is not
+    /// removed when they leave, so it is the cheapest reliable answer. Progress
+    /// covers a client that joined before names were written.
+    private func wasInRound(gameID: String, playerID: String) async throws -> Bool {
+        guard let reference = gameReference(gameID) else { return false }
+        let short = Self.shortID(playerID: playerID, gameID: gameID)
+        for path in ["names/\(short)", "done/drawing/\(short)",
+                     "guesses/\(short)", "drawings/\(short)"] {
+            if let entry = try? await reference.child(path).getData(), entry.exists() {
+                return true
+            }
+        }
+        return false
     }
 
     private func markPresent(gameID: String, playerID: String, name: String? = nil) async throws {
@@ -355,6 +386,15 @@ final class DoodleService {
         try await reference.setValue(name)
     }
 
+    /// The words this player has already put in the room.
+    func drawnWords(gameID: String, playerID: String) async throws -> Set<Int> {
+        guard let reference = gameReference(gameID)?.child("drawings")
+            .child(Self.shortID(playerID: playerID, gameID: gameID)) else { return [] }
+        let snapshot = try await reference.getData()
+        guard let object = snapshot.value as? [String: Any] else { return [] }
+        return Set(object.keys.compactMap(Int.init))
+    }
+
     /// The name the room remembers for a player, present or not.
     ///
     /// Presence comes off the roster when somebody leaves; this is the memory
@@ -380,11 +420,14 @@ final class DoodleService {
         try await reference.child("meta/drawSeconds").setValue(seconds)
     }
 
-    func startDrawing(gameID: String) async throws {
+    func startDrawing(gameID: String, roster: [String]) async throws {
         guard let reference = gameReference(gameID) else { return }
         try await reference.updateChildValues([
             "meta/phase": DoodlePhase.drawing.rawValue,
             "meta/drawStartedAt": ServerValue.timestamp(),
+            // The cast, written down once: everybody here is part of the round
+            // from now on, even if they close the app before it ends.
+            "meta/roster": roster.sorted().joined(separator: ","),
         ])
     }
 

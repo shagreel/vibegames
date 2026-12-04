@@ -225,6 +225,10 @@
             ".write": true,
             ".validate": "newData.isNumber()"
           },
+          "roster": {
+            ".write": true,
+            ".validate": "newData.isString() && newData.val().length <= 400"
+          },
           "guessers": {
             ".write": true,
             ".validate": "newData.isString() && newData.val().length <= 400"

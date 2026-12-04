@@ -97,3 +97,28 @@ reached the server kept its artist "still drawing", and everybody else waited fo
 a player who had finished. Any networked step in a game should ask whether the
 room can proceed without it. If a guesser is missing a picture that will never
 arrive, there is a Skip — no dead ends.
+
+## A room finishes, whatever happens to the people in it
+
+The rule the room is built around: **a game must be able to end**. Waiting for
+a player who has closed the app is not patience, it is a dead room.
+
+- `meta/roster` is the cast, written once when drawing starts. Everybody in the
+  room at that moment is in the round for good.
+- `players` is presence and comes and goes; `names` never goes.
+- The host starts guessing when the host decides, not when the last phone
+  reports in. `canStartGuessing` does not look at who has finished.
+- The plan is dealt from the **roster** (every picture that exists) to the
+  **guessers** (everybody still here). A player who leaves still has their
+  pictures shown; their own queue stops mattering.
+- "Everybody has guessed" counts only the guessers still present. A player who
+  leaves mid-round cannot block the results.
+- A picture that is not in the room is **skipped** for the guesser who meets it,
+  not retried forever. The same for one that was never uploaded.
+- A player coming back mid-round is let in if the room remembers their name.
+  Their drawing clock rewinds to the first word they have not drawn, so they
+  play the rest rather than the room's leftovers.
+
+The counterpart, and the reason this is not just "move on": nothing here makes
+the room go faster than the people in it. The host can wait; the clock still
+runs for everybody drawing; a player who is present is waited for.

@@ -32,12 +32,6 @@
   gap: 1rem;
 }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* Grid Styles */
 .grid {
   display: flex;

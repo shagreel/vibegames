@@ -12,12 +12,25 @@ export interface DoodlePlan {
   order: number[];
   artists: Record<number, Record<string, string>>;
   words: string[];
+  /** The people guessing now. */
   players: string[];
 }
 
-export function makePlan(seed: number, players: string[], words: string[]): DoodlePlan | null {
-  const sorted = [...new Set(players)].sort();
-  if (sorted.length === 0 || words.length < WORD_COUNT) return null;
+/**
+ * `roster` is everybody who was in the round when it started — the people whose
+ * pictures exist, including anybody who has since left. `guessers` is who is
+ * here to guess now. Keeping them apart lets a picture from somebody who went
+ * to bed still be shown to the people who stayed.
+ */
+export function makePlan(
+  seed: number,
+  roster: string[],
+  guessers: string[],
+  words: string[],
+): DoodlePlan | null {
+  const sorted = [...new Set(guessers)].sort();
+  const drawers = [...new Set([...roster, ...guessers])].sort();
+  if (sorted.length === 0 || drawers.length === 0 || words.length < WORD_COUNT) return null;
   const roundWords = words.slice(0, WORD_COUNT);
 
   let best: DoodlePlan | null = null;
@@ -26,8 +39,22 @@ export function makePlan(seed: number, players: string[], words: string[]): Dood
   for (let attempt = 0; attempt < 64; attempt += 1) {
     const generator = new SeededGenerator((seed + Math.imul(attempt, 7919)) >>> 0);
     const artists: Record<number, Record<string, string>> = {};
+    // When somebody has left, the pictures are dealt from a fixed lineup and
+    // the window walks along it, so no drawer's work falls off the end of the
+    // round. When everybody is here the lineup is unused and the deal is the
+    // same one it has always been.
+    const everyoneHere = drawers.length === sorted.length;
+    const lineup = everyoneHere ? drawers : [...drawers];
+    if (!everyoneHere) shuffle(lineup, generator);
     for (let word = 0; word < WORD_COUNT; word += 1) {
-      const dealt = sorted.length === 1 ? sorted : derangement(sorted, generator);
+      let dealt: string[];
+      if (drawers.length === 1) {
+        dealt = Array.from({ length: sorted.length }, () => drawers[0]);
+      } else if (everyoneHere) {
+        dealt = derangement(sorted, generator);
+      } else {
+        dealt = windowDeal(sorted, lineup, word * sorted.length);
+      }
       const byGuesser: Record<string, string> = {};
       sorted.forEach((guesser, index) => { byGuesser[guesser] = dealt[index]; });
       artists[word] = byGuesser;
@@ -60,6 +87,17 @@ export function artistRepeats(plan: DoodlePlan): number {
     }
   }
   return repeats;
+}
+
+/** One picture per guesser: all different, nobody sees their own. */
+function windowDeal(guessers: string[], lineup: string[], start: number): string[] {
+  const count = lineup.length;
+  for (let shift = 0; shift < count; shift += 1) {
+    const begin = (((start + shift) % count) + count) % count;
+    const picked = guessers.map((_, index) => lineup[(begin + index) % count]);
+    if (picked.every((artist, index) => artist !== guessers[index])) return picked;
+  }
+  return lineup.slice(0, guessers.length);
 }
 
 function derangement(players: string[], generator: SeededGenerator): string[] {

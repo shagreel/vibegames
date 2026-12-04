@@ -84,7 +84,7 @@ describe('the Doodle deal', () => {
   const players = ['aaaa1111', 'bbbb2222', 'cccc3333', 'dddd4444'];
 
   it('deals the same plan as Swift', () => {
-    const plan = makePlan(99, players, draw(99));
+    const plan = makePlan(99, players, players, draw(99));
     expect(plan).not.toBeNull();
     expect(plan!.order).toEqual(SWIFT_PLAN.order);
     expect(plan!.words).toEqual(SWIFT_PLAN.words);
@@ -93,7 +93,7 @@ describe('the Doodle deal', () => {
   });
 
   it('gives every player every word once and never their own drawing', () => {
-    const plan = makePlan(99, players, draw(99))!;
+    const plan = makePlan(99, players, players, draw(99))!;
     for (const player of plan.players) {
       const seen = sequence(plan, player);
       expect(seen).toHaveLength(WORD_COUNT);
@@ -104,20 +104,39 @@ describe('the Doodle deal', () => {
   });
 
   it('keeps the last two drawings out of the first two guesses', () => {
-    const plan = makePlan(99, players, draw(99))!;
+    const plan = makePlan(99, players, players, draw(99))!;
     expect(plan.order[0]).toBeLessThan(WORD_COUNT - 2);
     expect(plan.order[1]).toBeLessThan(WORD_COUNT - 2);
   });
 
+  it('still shows the pictures of somebody who left', () => {
+    const roster = ['aaaa1111', 'bbbb2222', 'cccc3333', 'dddd4444'];
+    const guessers = ['aaaa1111', 'bbbb2222', 'cccc3333'];
+    const plan = makePlan(99, roster, guessers, draw(99))!;
+
+    expect(plan.players).toEqual(guessers);
+    const seen = new Set<string>();
+    for (const word of plan.order) {
+      const artists = Object.values(plan.artists[word]);
+      expect(new Set(artists).size).toBe(artists.length);
+      for (const [guesser, artist] of Object.entries(plan.artists[word])) {
+        expect(artist).not.toBe(guesser);
+        seen.add(artist);
+      }
+    }
+    // The player who left drew pictures; they should still be seen.
+    expect(seen.has('dddd4444')).toBe(true);
+  });
+
   it('lets a solo player draw for themselves', () => {
-    const plan = makePlan(7, ['aaaa1111'], draw(7))!;
+    const plan = makePlan(7, ['aaaa1111'], ['aaaa1111'], draw(7))!;
     expect(plan.players).toEqual(['aaaa1111']);
     expect(sequence(plan, 'aaaa1111').every((item) => item.artist === 'aaaa1111')).toBe(true);
   });
 });
 
 describe('the Doodle score', () => {
-  const plan = makePlan(99, ['aaaa1111', 'bbbb2222', 'cccc3333', 'dddd4444'], draw(99))!;
+  const plan = makePlan(99, ['aaaa1111', 'bbbb2222', 'cccc3333', 'dddd4444'], ['aaaa1111', 'bbbb2222', 'cccc3333', 'dddd4444'], draw(99))!;
   const names = {
     aaaa1111: 'A',
     bbbb2222: 'B',
@@ -139,7 +158,7 @@ describe('the Doodle score', () => {
   });
 
   it('does not pay an artist for their own drawing', () => {
-    const solo = makePlan(7, ['aaaa1111'], draw(7))!;
+    const solo = makePlan(7, ['aaaa1111'], ['aaaa1111'], draw(7))!;
     const guesses = {
       aaaa1111: {
         0: { text: solo.words[0], artist: 'aaaa1111', createdAt: 1 },

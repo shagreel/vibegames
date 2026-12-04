@@ -117,6 +117,9 @@ final class VibeDoodleModel: ObservableObject {
     private var lastBeepSecond = 4
     private var isMarkingDrawingDone = false
     private var didMarkDrawingDone = false
+    /// One alignment per round: the clock is moved to this player's first
+    /// undrawn word, and not again.
+    private var didAlignDrawingClock = false
     /// Players whose name this device has already offered the room, so a
     /// snapshot that keeps arriving does not keep writing.
     private var offeredNames: Set<String> = []
@@ -197,8 +200,14 @@ final class VibeDoodleModel: ObservableObject {
         isHost && phase == .lobby && playerCount >= 1
     }
 
+    /// The host decides when the room has enough pictures.
+    ///
+    /// This used to wait for every present player to finish drawing, which is
+    /// right up until somebody's phone drops off the network: then the room sat
+    /// on the drawing screen with no way forward. The host can start with what
+    /// is in, and the pictures that never arrive are skipped.
     var canStartGuessing: Bool {
-        isHost && phase == .drawing && playerCount >= 1 && allPresentDrawingsDone
+        isHost && phase == .drawing && playerCount >= 1
     }
 
     var isMyDrawingDone: Bool {
@@ -206,9 +215,16 @@ final class VibeDoodleModel: ObservableObject {
         return snapshot.drawingDone.contains(me)
     }
 
+    /// Everybody who is still here has finished guessing.
+    ///
+    /// A player who left mid-round cannot finish, and waiting for them is how a
+    /// room got stuck on the last screen forever. Their pictures are still in
+    /// the plan; their own queue is simply no longer anybody's problem.
     var isAllGuessingDone: Bool {
         guard let plan, !plan.players.isEmpty else { return false }
-        return plan.players.allSatisfy { snapshot.guessingDone.contains($0) }
+        let here = plan.players.filter { snapshot.players[$0] != nil }
+        guard !here.isEmpty else { return false }
+        return here.allSatisfy { snapshot.guessingDone.contains($0) }
     }
 
     var isMyGuessingDone: Bool {
@@ -307,7 +323,10 @@ final class VibeDoodleModel: ObservableObject {
     func startDrawing() async {
         guard canStartDrawing, let gameID = sharedGameID else { return }
         do {
-            try await service.startDrawing(gameID: gameID)
+            // The cast is fixed at this moment: everybody in the room now is
+            // in the round, whatever happens to their connection later.
+            try await service.startDrawing(gameID: gameID,
+                                           roster: snapshot.players.keys.sorted())
         } catch {
             FirebaseBootstrapper.record(error, during: "Could not start Vibe Doodle drawing")
             errorMessage = "Could not start the game: \(error.localizedDescription)"
@@ -316,7 +335,10 @@ final class VibeDoodleModel: ObservableObject {
 
     func startGuessing() async {
         guard canStartGuessing, let gameID = sharedGameID else { return }
-        let guessers = players.map(\.id).filter { snapshot.drawingDone.contains($0) }.sorted()
+        // Everybody here guesses. Somebody who did not finish drawing is still
+        // part of the game; their missing pictures are skipped, and stopping
+        // them from guessing as well would punish the room twice.
+        let guessers = players.map(\.id).sorted()
         guard !guessers.isEmpty else { return }
 
         do {
@@ -519,6 +541,7 @@ final class VibeDoodleModel: ObservableObject {
             }
             if newSnapshot.drawStartedAt != nil {
                 startDrawingClock()
+                alignDrawingToFirstMissingWord()
             }
 
             if previous.phase != .drawing, !didLogStart {
@@ -541,10 +564,19 @@ final class VibeDoodleModel: ObservableObject {
                 canvas.isEnabled = false
             }
             if plan == nil, let seed = newSnapshot.seed {
-                let roundPlayers = newSnapshot.guessers.isEmpty
+                // Who is guessing now, and who was in the round. They are not
+                // the same list once somebody leaves: the people who stayed
+                // still get to see the pictures of the people who went.
+                let guessers = newSnapshot.guessers.isEmpty
                     ? newSnapshot.players.keys.sorted()
                     : newSnapshot.guessers
-                plan = DoodlePlan.make(seed: seed, players: roundPlayers, words: words)
+                let roster = newSnapshot.roster.isEmpty
+                    ? guessers
+                    : newSnapshot.roster
+                plan = DoodlePlan.make(seed: seed,
+                                       roster: roster,
+                                       guessers: guessers,
+                                       words: words)
             }
             updateResultsIfDone()
             syncGuess()
@@ -591,6 +623,38 @@ final class VibeDoodleModel: ObservableObject {
         canvas.isEnabled = false
     }
 
+    /// Starts this player's clock at the first word they have not drawn.
+    ///
+    /// A player who leaves mid-round and comes back has missed words; the room's
+    /// clock has moved past them. Rewinding *this* player to the first gap is
+    /// the difference between coming back and playing the rest, and coming back
+    /// to find the round already over their head.
+    private func alignDrawingToFirstMissingWord() {
+        guard !didAlignDrawingClock, let gameID = sharedGameID else { return }
+        didAlignDrawingClock = true
+        let start = snapshot.drawStartedAt
+
+        Task { [weak self] in
+            guard let self else { return }
+            let drawn = await (try? self.service.drawnWords(gameID: gameID,
+                                                           playerID: PlayerIdentity.id)) ?? []
+            let pending = Set(self.drawingStore.pending(gameID: gameID).keys)
+            let missing = (0..<DoodleRules.wordCount).filter {
+                !drawn.contains($0) && !pending.contains($0)
+            }
+            guard let first = missing.first else { return }
+
+            self.savedWords.formUnion(drawn)
+            self.savedCount = self.savedWords.count
+            guard first > 0, let start else { return }
+
+            let target = Double(first) * DoodleRules.cycleSeconds(self.drawSeconds)
+            let elapsedNow = Date().addingTimeInterval(self.drawingClockOffset)
+                .timeIntervalSince(start)
+            self.localElapsedOffset = max(0, elapsedNow - target)
+        }
+    }
+
     private func resetDrawing(clearSaved: Bool = false) {
         if clearSaved, let gameID = sharedGameID {
             drawingStore.clear(gameID: gameID)
@@ -613,6 +677,7 @@ final class VibeDoodleModel: ObservableObject {
         drawingPhaseComplete = false
         isMarkingDrawingDone = false
         didMarkDrawingDone = false
+        didAlignDrawingClock = false
         drawingFinished = false
         finishTask?.cancel()
         finishTask = nil
@@ -858,7 +923,9 @@ final class VibeDoodleModel: ObservableObject {
 
             if !marked { self.isMarkingDrawingDone = false }
 
-            let missing = (0..<DoodleRules.wordCount).filter { self.capturedDrawings[$0] == nil }
+            let missing = (0..<DoodleRules.wordCount).filter {
+                self.capturedDrawings[$0] == nil && !self.savedWords.contains($0)
+            }
             if !missing.isEmpty {
                 self.errorMessage = "Some words were not drawn on this phone; the room can carry on without them."
             } else if self.savedWords.count < DoodleRules.wordCount {
@@ -920,6 +987,15 @@ final class VibeDoodleModel: ObservableObject {
                     self.errorMessage = "That drawing could not be displayed."
                 }
                 self.isLoadingDrawing = false
+            } catch DoodleFailure.badDrawing {
+                // There is no picture at that path and there is not going to be
+                // one: the artist left before it uploaded, or the room refused
+                // it. Retrying is a dead end, so the word is skipped for this
+                // guesser — the alternative is a round that never ends.
+                guard token == self.loadToken else { return }
+                self.isLoadingDrawing = false
+                self.errorMessage = "A picture was missing, so that one was skipped."
+                self.skipDrawing()
             } catch {
                 guard token == self.loadToken else { return }
                 self.isLoadingDrawing = false

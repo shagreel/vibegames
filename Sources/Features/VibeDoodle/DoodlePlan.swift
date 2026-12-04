@@ -30,15 +30,25 @@ struct DoodlePlan: Equatable {
     /// time in the same slots.
     let words: [String]
 
-    /// The players in the guessing round, sorted. The order is stable so every
-    /// device builds the same plan.
+    /// The players guessing, sorted. The order is stable so every device builds
+    /// the same plan.
     let players: [String]
 
+    /// Deals the pictures.
+    ///
+    /// `roster` is everybody who was in the round when it started — the people
+    /// whose pictures exist, which includes anybody who has since left the
+    /// room. `guessers` is who is here to guess now. Keeping the two apart is
+    /// what lets a picture from somebody who went to bed still be shown to the
+    /// people who stayed.
     static func make(seed: UInt32,
-                     players: [String],
+                     roster: [String],
+                     guessers: [String],
                      words: [String]) -> DoodlePlan? {
-        let sorted = Array(Set(players)).sorted()
-        guard !sorted.isEmpty, words.count >= DoodleRules.wordCount else { return nil }
+        let sorted = Array(Set(guessers)).sorted()
+        let drawers = Array(Set(roster + guessers)).sorted()
+        guard !sorted.isEmpty, !drawers.isEmpty,
+              words.count >= DoodleRules.wordCount else { return nil }
         let count = DoodleRules.wordCount
         let roundWords = Array(words.prefix(count))
 
@@ -52,12 +62,24 @@ struct DoodlePlan: Equatable {
         for attempt in 0..<64 {
             var generator = SeededGenerator(seed: seed &+ UInt32(attempt) &* 7_919)
             var artists: [Int: [String: String]] = [:]
+            // When somebody has left, the pictures are dealt from a fixed
+            // lineup and the window walks along it, so no drawer's work can
+            // fall off the end of the round. When everybody is here the lineup
+            // is not used and the deal is the same one it has always been.
+            let everyoneHere = drawers.count == sorted.count
+            let lineup = everyoneHere ? drawers : drawers.shuffled(using: &generator)
             for word in 0..<count {
                 // One player draws for themselves; there is nobody else at the
                 // table, and a solo round is still a round.
-                let dealt = sorted.count == 1
-                    ? sorted
-                    : derangement(of: sorted, using: &generator)
+                let dealt: [String]
+                if drawers.count == 1 {
+                    dealt = Array(repeating: drawers[0], count: sorted.count)
+                } else if everyoneHere {
+                    dealt = derangement(of: sorted, using: &generator)
+                } else {
+                    dealt = window(guessers: sorted, lineup: lineup,
+                                   start: word * sorted.count)
+                }
                 var byGuesser: [String: String] = [:]
                 for (index, guesser) in sorted.enumerated() {
                     byGuesser[guesser] = dealt[index]
@@ -100,6 +122,26 @@ struct DoodlePlan: Equatable {
     }
 
     // MARK: - Dealing
+
+    /// One picture per guesser: all different, nobody sees their own.
+    ///
+    /// A window onto the lineup, walked along by the caller word by word, so a
+    /// small crowd of guessers still sees every artist's work over the round.
+    private static func window(guessers: [String],
+                               lineup: [String],
+                               start: Int) -> [String] {
+        let count = lineup.count
+        for shift in 0..<count {
+            let begin = ((start + shift) % count + count) % count
+            let picked = (0..<guessers.count).map { lineup[(begin + $0) % count] }
+            if zip(picked, guessers).allSatisfy({ $0 != $1 }) {
+                return picked
+            }
+        }
+        // Every window would show somebody their own picture; the round is one
+        // player, and this is the solo case.
+        return Array(lineup.prefix(guessers.count))
+    }
 
     /// A random arrangement with no player looking at their own drawing.
     private static func derangement(of players: [String],

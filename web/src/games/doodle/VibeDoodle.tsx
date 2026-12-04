@@ -27,6 +27,7 @@ import {
 } from './words';
 import { fitDrawing } from './drawingSize';
 import { makePlan, sequence, type DoodlePlan } from './plan';
+import { cycleSeconds } from './words';
 import {
   clearDrawings,
   markDrawingSent,
@@ -39,7 +40,9 @@ import {
   EMPTY_SNAPSHOT,
   createGame,
   fetchAllDrawings,
+  drawnWords,
   fetchDrawing,
+  MissingDrawing,
   joinGame,
   markDrawingDone,
   markGuessingDone,
@@ -252,6 +255,12 @@ function VibeDoodle() {
     url: string | null;
   }>(null);
   const [loadingDrawing, setLoadingDrawing] = useState(false);
+  // Words whose picture is not coming: the artist left before it uploaded, or
+  // the room refused it. They are skipped rather than waited on.
+  const [skippedWords, setSkippedWords] = useState<Set<number>>(() => new Set());
+  // Seconds of the room's clock this player skips: a returning drawer continues
+  // from the first word they have not drawn instead of wherever the room is.
+  const [drawShift, setDrawShift] = useState(0);
   const [gallery, setGallery] = useState<GalleryItem[] | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
 
@@ -272,10 +281,16 @@ function VibeDoodle() {
     return [...new Set(list)].sort();
   }, [snapshot.guessers, snapshot.players]);
   const words = useMemo(() => (snapshot.seed == null ? [] : draw(snapshot.seed)), [snapshot.seed]);
+  // The cast is fixed when drawing starts; anybody who leaves is still one of
+  // the round's artists, so their pictures are still dealt to the people here.
+  const roster = useMemo(
+    () => (snapshot.roster.length > 0 ? snapshot.roster : planPlayers),
+    [snapshot.roster, planPlayers],
+  );
   const plan = useMemo<DoodlePlan | null>(() => {
     if (snapshot.seed == null || words.length < WORD_COUNT || planPlayers.length === 0) return null;
-    return makePlan(snapshot.seed, planPlayers, words);
-  }, [snapshot.seed, words, planPlayers]);
+    return makePlan(snapshot.seed, roster, planPlayers, words);
+  }, [snapshot.seed, words, planPlayers, roster]);
 
   const myShort = me;
   const host = snapshot.host ? snapshot.host === myShort : isHost;
@@ -283,6 +298,13 @@ function VibeDoodle() {
   const isMyDrawingDone = Boolean(myShort && snapshot.drawingDone.has(myShort));
   const allDrawingsDone = planPlayers.length > 0
     && planPlayers.every((player) => snapshot.drawingDone.has(player));
+  const drawingsIn = planPlayers.filter((player) => snapshot.drawingDone.has(player)).length;
+  // Everybody in the room guesses, finished drawing or not: somebody whose
+  // pictures never arrived is still part of the game.
+  const presentPlayers = useMemo(
+    () => Object.keys(snapshot.players).sort(),
+    [snapshot.players],
+  );
   const completedWords = useMemo(() => {
     const set = new Set<number>();
     for (const key of Object.keys(snapshot.guesses[myShort ?? ''] ?? {})) set.add(Number(key));
@@ -290,7 +312,8 @@ function VibeDoodle() {
   }, [snapshot.guesses, myShort]);
   const myGuessingDone = Boolean(myShort && snapshot.guessingDone.has(myShort));
   const myRemaining = plan && myShort
-    ? sequence(plan, myShort).filter((item) => !completedWords.has(item.word))
+    ? sequence(plan, myShort)
+      .filter((item) => !completedWords.has(item.word) && !skippedWords.has(item.word))
     : [];
   // A room's memory of names, with the players who are here now on top: when
   // somebody leaves, their name stays and the results do not print a short id.
@@ -299,8 +322,10 @@ function VibeDoodle() {
     [snapshot.names, snapshot.players],
   );
   const allGuessingDone = plan !== null
-    && plan.players.length > 0
-    && plan.players.every((player) => snapshot.guessingDone.has(player));
+    && plan.players.some((player) => snapshot.players[player] !== undefined)
+    && plan.players
+      .filter((player) => snapshot.players[player] !== undefined)
+      .every((player) => snapshot.guessingDone.has(player));
   const results = useMemo<DoodleStanding[]>(() => {
     if (!plan || !allGuessingDone) return [];
     return standings(plan, snapshot.guesses, names, myShort);
@@ -308,7 +333,7 @@ function VibeDoodle() {
   const myStanding = results.find((standing) => standing.playerID === myShort) ?? null;
 
   const elapsed = snapshot.drawStartedAt && snapshot.phase === 'drawing'
-    ? (now + serverOffset * 1000 - snapshot.drawStartedAt) / 1000
+    ? (now + serverOffset * 1000 - snapshot.drawStartedAt) / 1000 - drawShift
     : -1;
   const moment: DoodleMoment = snapshot.phase === 'drawing'
     ? momentAt(elapsed, snapshot.drawSeconds)
@@ -383,6 +408,8 @@ function VibeDoodle() {
     setSavedCount(0);
     markedDone.current = false;
     lastCanvasWord.current = null;
+    setSkippedWords(new Set());
+    setDrawShift(0);
   }, [snapshot.phase, snapshot.seed, words]);
 
   // Anything still on this device is worth another try: a connection that has
@@ -401,6 +428,30 @@ function VibeDoodle() {
     }
     // `uploadWord` is rebuilt every render; the room and the round are what
     // matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, snapshot.seed, snapshot.phase]);
+
+  // A player who comes back to a round already under way picks up at the first
+  // word they have not drawn. The room's clock moved on without them; theirs
+  // starts where they left off, so the words they missed do not swallow the
+  // ones they still have.
+  useEffect(() => {
+    if (!gameId || snapshot.seed == null || snapshot.phase !== 'drawing') return undefined;
+    let cancelled = false;
+    const seed = snapshot.seed;
+    void drawnWords(gameId, id).then((drawn) => {
+      if (cancelled) return;
+      for (const word of drawn) uploadedWords.current.add(word);
+      for (const word of recordedWords(gameId, seed)) uploadedWords.current.add(word);
+      if (uploadedWords.current.size === WORD_COUNT) markDrawingFinished();
+
+      const firstMissing = Array.from({ length: WORD_COUNT }, (_, index) => index)
+        .find((index) => !uploadedWords.current.has(index));
+      if (firstMissing === undefined || firstMissing === 0 || snapshot.drawStartedAt == null) return;
+      const elapsedNow = (Date.now() + serverOffset * 1000 - snapshot.drawStartedAt) / 1000;
+      setDrawShift(Math.max(0, elapsedNow - firstMissing * cycleSeconds(snapshot.drawSeconds)));
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, snapshot.seed, snapshot.phase]);
 
@@ -469,9 +520,15 @@ function VibeDoodle() {
         });
         setLoadingDrawing(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return;
         setLoadingDrawing(false);
+        if (error instanceof MissingDrawing) {
+          // Nothing to retry: move on, or this round never ends.
+          setSkippedWords((current) => new Set(current).add(nextWord));
+          setNotice('A picture was missing, so that one was skipped.');
+          return;
+        }
         setNotice('That drawing could not be loaded.');
       });
     return () => { cancelled = true; };
@@ -776,7 +833,7 @@ function VibeDoodle() {
               <button
                 type="button"
                 className="doodle__primary"
-                onClick={() => void startDrawing(gameId)}
+                onClick={() => void startDrawing(gameId, Object.keys(snapshot.players).sort())}
               >
                 Start drawing
               </button>
@@ -813,8 +870,9 @@ function VibeDoodle() {
             )}
           </div>
           <p className="doodle__saved">{savedCount} of {WORD_COUNT} drawings saved</p>
-          {host && allDrawingsDone && (
-            <button type="button" className="doodle__primary" onClick={() => void startGuessing(gameId, planPlayers)}>
+          {host && (
+            <button type="button" className="doodle__primary"
+                    onClick={() => void startGuessing(gameId, presentPlayers)}>
               Start guessing
             </button>
           )}
@@ -824,9 +882,12 @@ function VibeDoodle() {
       {phase === 'drawing' && isMyDrawingDone && (
         <main className="doodle__waiting-screen">
           <h2>Drawings in</h2>
-          <p>Waiting for the rest of the room.</p>
-          {host && allDrawingsDone && (
-            <button type="button" className="doodle__primary" onClick={() => void startGuessing(gameId, planPlayers)}>
+          <p>{allDrawingsDone
+            ? 'Waiting for the rest of the room.'
+            : `${drawingsIn} of ${planPlayers.length} players finished drawing. You can start without the rest — pictures that never arrive are skipped.`}</p>
+          {host && (
+            <button type="button" className="doodle__primary"
+                    onClick={() => void startGuessing(gameId, presentPlayers)}>
               Start guessing
             </button>
           )}

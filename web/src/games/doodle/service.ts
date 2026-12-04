@@ -49,6 +49,8 @@ export interface DoodleSnapshot {
   drawStartedAt: number | null;
   guessStartedAt: number | null;
   guessers: string[];
+  /** Everybody who was in the round when it started, from `meta.roster`. */
+  roster: string[];
   players: Record<string, string>;
   /** Names that outlive presence, so a room never shows a short id instead. */
   names: Record<string, string>;
@@ -72,6 +74,7 @@ export const EMPTY_SNAPSHOT: DoodleSnapshot = {
   drawStartedAt: null,
   guessStartedAt: null,
   guessers: [],
+  roster: [],
   players: {},
   names: {},
   drawingDone: new Set(),
@@ -139,6 +142,9 @@ export function snapshotFrom(metaRaw: unknown, playersRaw: unknown, namesRaw: un
     guessStartedAt: millis(meta.guessStartedAt),
     guessers: typeof meta.guessers === 'string' && meta.guessers
       ? meta.guessers.split(',').filter(Boolean)
+      : [],
+    roster: typeof meta.roster === 'string' && meta.roster
+      ? meta.roster.split(',').filter(Boolean)
       : [],
     players,
     names,
@@ -281,10 +287,13 @@ export async function setDrawSeconds(gameId: string, seconds: number): Promise<v
   await set(ref(database, `doodle/${gameId}/meta/drawSeconds`), sanitisedDrawSeconds(seconds));
 }
 
-export async function startDrawing(gameId: string): Promise<void> {
+export async function startDrawing(gameId: string, roster: string[]): Promise<void> {
   await update(ref(database, `doodle/${gameId}/meta`), {
     phase: 'drawing',
     drawStartedAt: serverTimestamp(),
+    // The cast, written down once: everybody here is part of the round from
+    // now on, even if they close the tab before it ends.
+    roster: [...roster].sort().join(','),
   });
 }
 
@@ -320,11 +329,25 @@ export async function markDrawingDone(gameId: string, playerId: string): Promise
   await set(ref(database, `doodle/${gameId}/done/drawing/${shortId(playerId, gameId)}`), true);
 }
 
+/** The room has no picture at that path, and the round should skip it. */
+export class MissingDrawing extends Error {}
+
+/** The words this player has already put in the room. */
+export async function drawnWords(gameId: string, playerId: string): Promise<Set<number>> {
+  const snap = await get(ref(database, `doodle/${gameId}/drawings/${shortId(playerId, gameId)}`));
+  const words = new Set<number>();
+  for (const word of Object.keys(object(snap.val()))) {
+    const index = Number(word);
+    if (Number.isInteger(index)) words.add(index);
+  }
+  return words;
+}
+
 export async function fetchDrawing(gameId: string, artist: string, wordIndex: number): Promise<DoodleDrawing> {
   const snap = await get(ref(database, `doodle/${gameId}/drawings/${artist}/${wordIndex}`));
-  if (!snap.exists()) throw new Error('That drawing is missing');
+  if (!snap.exists()) throw new MissingDrawing('That drawing is missing');
   const value = object(snap.val());
-  if (typeof value.data !== 'string') throw new Error('That drawing is missing');
+  if (typeof value.data !== 'string') throw new MissingDrawing('That drawing is missing');
   return {
     data: value.data,
     width: typeof value.width === 'number' ? value.width : 620,
