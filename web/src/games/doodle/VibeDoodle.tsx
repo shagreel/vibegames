@@ -870,12 +870,8 @@ function VibeDoodle() {
             )}
           </div>
           <p className="doodle__saved">{savedCount} of {WORD_COUNT} drawings saved</p>
-          {host && (
-            <button type="button" className="doodle__primary"
-                    onClick={() => void startGuessing(gameId, presentPlayers)}>
-              Start guessing
-            </button>
-          )}
+          {/* No start button while the host is still drawing: a mis-tap
+              mid-stroke would end the round. It is on the waiting screen. */}
         </main>
       )}
 
